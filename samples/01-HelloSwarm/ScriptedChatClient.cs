@@ -1,0 +1,62 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using ElBruno.MAF.Swarm;
+using Microsoft.Agents.AI;
+using Microsoft.Extensions.AI;
+
+namespace HelloSwarm;
+
+// This offline model emits function calls; the real MAF client middleware invokes the tools.
+internal sealed class ScriptedChatClient(Func<ScriptedTurn, CancellationToken, Task<ChatResponse>> respond) : IChatClient
+{
+    public static AIAgent Agent(string name, Func<ScriptedTurn, ChatResponse> respond) =>
+        Agent(name, (turn, _) => Task.FromResult(respond(turn)));
+
+    public static AIAgent Agent(string name, Func<ScriptedTurn, CancellationToken, Task<ChatResponse>> respond) =>
+        new ChatClientAgent(new ScriptedChatClient(respond), name: name);
+
+    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        return respond(new(messages.ToArray()), cancellationToken);
+    }
+
+    public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
+        ChatOptions? options = null, CancellationToken cancellationToken = default) =>
+        throw new NotSupportedException("HelloSwarm uses non-streaming model calls.");
+
+    public object? GetService(Type serviceType, object? serviceKey = null) =>
+        serviceKey is null && serviceType.IsInstanceOfType(this) ? this : null;
+
+    public void Dispose() { }
+}
+
+internal sealed class ScriptedTurn(ChatMessage[] history)
+{
+    private static readonly JsonSerializerOptions JsonOptions = new() { Converters = { new JsonStringEnumConverter() } };
+    private readonly int _inputIndex = Array.FindLastIndex(history, message => message.Role == ChatRole.User);
+
+    public IReadOnlyList<ChatMessage> History => history;
+    public bool IsNewTurn => _inputIndex == history.Length - 1;
+    public TurnInput Input => JsonSerializer.Deserialize<TurnInput>(history[_inputIndex].Text, JsonOptions)
+        ?? throw new InvalidOperationException("Expected Swarm input.");
+
+    public JsonElement? Result(string toolName)
+    {
+        var contents = history.Skip(_inputIndex + 1).SelectMany(message => message.Contents).ToArray();
+        var call = contents.OfType<FunctionCallContent>().LastOrDefault(content => content.Name == toolName);
+        var result = contents.OfType<FunctionResultContent>().LastOrDefault(content => content.CallId == call?.CallId);
+        return result is null ? null : JsonSerializer.SerializeToElement(result.Result);
+    }
+
+    public static ChatResponse Say(string text) => new(new ChatMessage(ChatRole.Assistant, text));
+
+    public static ChatResponse Use(params FunctionCallContent[] calls) =>
+        new(new ChatMessage(ChatRole.Assistant, calls));
+
+    public static FunctionCallContent Call(string tool, params (string Name, object? Value)[] args) =>
+        new(Guid.NewGuid().ToString("N"), tool, args.ToDictionary(argument => argument.Name, argument => argument.Value));
+
+    internal sealed record TurnInput(string Objective, string Agent, SwarmMessage[] Messages, SwarmTask[] OwnedTasks);
+}

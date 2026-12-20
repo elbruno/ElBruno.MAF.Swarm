@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+    <ProjectReference Include="..\..\samples\01-HelloSwarm\HelloSwarm.csproj" />
+    <ProjectReference Include="..\..\src\ElBruno.MAF.Swarm\ElBruno.MAF.Swarm.csproj" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

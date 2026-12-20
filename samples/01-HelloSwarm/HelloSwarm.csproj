@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ElBruno.MAF.Swarm.Tests" />
+    <ProjectReference Include="..\..\src\ElBruno.MAF.Swarm\ElBruno.MAF.Swarm.csproj" />
+  </ItemGroup>
+</Project>

@@ -46,9 +46,10 @@ var options = new SwarmOptions { MaxConcurrency = 2, MaxTurns = 30, Timeout = Ti
 const int maxToolIterations = 8;
 var credential = new AzureCliCredential();
 var project = new AIProjectClient(endpoint, credential);
-// The project-scoped Responses client is the SDK path that accepts a Foundry project endpoint as-is; both APIs are marked experimental.
+// The project-scoped Responses client accepts a Foundry project endpoint as-is; both APIs are marked experimental.
+// AsIChatClient must receive the deployment because the adapter sets the request "model" from its own default.
 #pragma warning disable AAIP002, OPENAI001
-var model = project.ProjectOpenAIClient.GetProjectResponsesClientForModel(deployment).AsIChatClient();
+var model = project.ProjectOpenAIClient.GetProjectResponsesClient().AsIChatClient(deployment);
 #pragma warning restore AAIP002, OPENAI001
 var measuredModel = new FoundryChatClient(model);
 using var client = new FunctionInvokingChatClient(measuredModel) { MaximumIterationsPerRequest = maxToolIterations };

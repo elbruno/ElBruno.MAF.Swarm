@@ -258,10 +258,87 @@ public sealed class ExecutionTests
 
         Assert.Equal(SwarmRunStatus.Blocked, result.Status);
         Assert.Equal(1, Assert.Single(result.Agents).Turns);
-        Assert.Equal(hasTask ? "Partial output" : null, result.Output);
+        Assert.Null(result.Output);
         if (hasTask)
         {
             Assert.Equal(SwarmTaskState.Open, Assert.Single(result.Tasks).State);
+        }
+    }
+
+    [Fact]
+    public async Task RejectsFinalOutputWhileTasksAreOutstandingAndKeepsTheAcceptedOutput()
+    {
+        var events = new List<SwarmEvent>();
+        var swarm = SwarmBuilder.Create().WithCoordinator(ScriptedChatClient.Agent("Coordinator", turn => turn.IsNewTurn
+            ? Use(Finish("first"), Call("swarm_create_task", ("content", "Late work")), Finish("second"))
+            : Say("Waiting"))).Build(Limits);
+
+        var result = await swarm.RunAsync("Finish too early", events.Add, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SwarmRunStatus.Blocked, result.Status);
+        Assert.Equal("first", result.Output);
+        Assert.Equal("first", Assert.Single(result.Messages, message => message.Type == SwarmMessageType.FinalOutput).Content);
+        Assert.Equal(SwarmTaskState.Open, Assert.Single(result.Tasks).State);
+        var finishes = events.Where(evt => evt.ToolName == "swarm_finish").ToArray();
+        Assert.Equal([true, false], finishes.Select(evt => evt.ToolSucceeded));
+        Assert.Contains("1 task(s) are still open or assigned", finishes[1].Error);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DoesNotWakeTheCoordinatorForTaskNoticesResolvedBeforeItsFinalOutput(bool alsoSendsArtifact)
+    {
+        var workDone = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        SwarmMessage[]? laterInput = null;
+        var swarm = SwarmBuilder.Create()
+            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", async (turn, token) =>
+            {
+                if (turn.IsNewTurn)
+                {
+                    if (turn.Input.Messages.Any(message => message.Type == SwarmMessageType.Objective))
+                    {
+                        return Use(Call("swarm_create_task", ("content", "Work"), ("assignee", "worker")));
+                    }
+
+                    laterInput = [.. turn.Input.Messages];
+                    return Say("Read the artifact");
+                }
+
+                if (turn.Result("swarm_finish") is not null)
+                {
+                    return Say("Done");
+                }
+
+                // The worker's completion notice arrives while this turn is still running.
+                await workDone.Task.WaitAsync(token);
+                return Use(Finish("done"));
+            }))
+            .AddAgent("worker", ScriptedChatClient.Agent("Worker", turn =>
+            {
+                if (turn.Result("swarm_complete_task") is not null)
+                {
+                    workDone.TrySetResult();
+                    return Say("Done");
+                }
+
+                var taskId = Assert.Single(turn.Input.Messages).TaskId;
+                var complete = Call("swarm_complete_task", ("taskId", taskId), ("result", "ok"));
+                var artifact = Call("swarm_publish", ("content", "Extra notes"), ("kind", "Artifact"),
+                    ("recipients", new[] { "coordinator" }), ("taskId", taskId));
+                return alsoSendsArtifact ? Use(artifact, complete) : Use(complete);
+            }))
+            .Build(Limits);
+
+        var result = await swarm.RunAsync("Finish once", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal(SwarmRunStatus.Completed, result.Status);
+        Assert.Equal("done", result.Output);
+        // Only the resolved TaskCompleted notice is dropped; a task-linked Artifact still wakes the coordinator.
+        Assert.Equal(alsoSendsArtifact ? 2 : 1, Assert.Single(result.Agents, agent => agent.Name == "coordinator").Turns);
+        if (alsoSendsArtifact)
+        {
+            Assert.Equal(SwarmMessageType.Artifact, Assert.Single(laterInput!).Type);
         }
     }
 

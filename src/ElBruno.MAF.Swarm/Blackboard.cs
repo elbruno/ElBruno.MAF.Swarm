@@ -107,15 +107,23 @@ internal sealed class Blackboard(
         }
     }
 
-    public bool SetOutput(string coordinator, string output)
+    // Returns null when accepted, or the reason for rejection. A rejection keeps any previously accepted output.
+    public string? SetOutput(string coordinator, string output)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(output);
         lock (_gate)
         {
             EnsureOpen();
+            var outstanding = _tasks.Values.Count(task => task.State != SwarmTaskState.Completed);
+            if (outstanding > 0)
+            {
+                return $"Final output rejected: {outstanding} task(s) are still open or assigned. " +
+                    "End your turn and call swarm_finish again after every task is completed.";
+            }
+
             _output = output;
             Append(coordinator, [], SwarmMessageType.FinalOutput, output);
-            return true;
+            return null;
         }
     }
 

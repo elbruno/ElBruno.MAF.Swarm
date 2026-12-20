@@ -140,10 +140,12 @@ public sealed class CollaborationTests
         var idleCalls = 0;
         var readerInbox = new List<SwarmMessage>();
         var swarm = SwarmBuilder.Create()
-            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", turn => turn.IsNewTurn &&
-                turn.Input.Messages.Any(message => message.Type == SwarmMessageType.Objective)
-                ? Use(Call("swarm_create_task", ("content", "Analyze the data")), Finish("analysis"))
-                : Say("Done")))
+            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", turn => !turn.IsNewTurn ? Say("Done")
+                : turn.Input.Messages.Any(message => message.Type == SwarmMessageType.Objective)
+                    ? Use(Call("swarm_create_task", ("content", "Analyze the data")))
+                    : turn.Input.Messages.Any(message => message.Type == SwarmMessageType.TaskCompleted)
+                        ? Use(Finish("analysis"))
+                        : Say("Waiting")))
             .AddAgent("claimant", ScriptedChatClient.Agent("Claimant", turn =>
             {
                 var taskId = Assert.Single(turn.Input.Messages).TaskId;

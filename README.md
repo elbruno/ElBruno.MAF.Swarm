@@ -78,7 +78,15 @@ dotnet user-secrets set "Foundry:Endpoint" "<project-endpoint>" --id ElBruno.MAF
 dotnet user-secrets set "Foundry:Deployment" "<deployment>" --id ElBruno.MAF.Swarm-Development
 ```
 
-Pass a quoted article request after `--` to override the default topic. The console reports agent turns separately from logical model calls, including tool follow-ups but not SDK HTTP retries. Token counts come from provider responses when supplied. Press Ctrl+C to stop the run.
+Pass a quoted article request after `--` to override the default topic. Add `--verbose` to print one line per model call (agent, call number, input and output tokens, duration); it is never part of the objective:
+
+```powershell
+dotnet run --project .\samples\02-FoundrySwarm\FoundrySwarm.csproj -- --verbose
+```
+
+After the run, the sample prints the aggregate summary and a per-agent table with turns, model calls, Blackboard tool invocations, input, output and total tokens, and model time. An agent **turn** is one Swarm activation; during a turn the model may request tools, and each follow-up request is another **model call**, so calls are usually higher than turns. Calls exclude SDK HTTP retries. Token counts come only from provider responses and show N/A when not reported; the sample checks that per-agent totals match the Swarm-reported total.
+
+Press Ctrl+C to stop the run. Cancellation and the timeout return promptly even if the external provider has not finished its current request.
 
 ## Roadmap
 

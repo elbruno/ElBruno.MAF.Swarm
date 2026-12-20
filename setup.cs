@@ -9,8 +9,8 @@ const string SecretsId = "ElBruno.MAF.Swarm-Development";
 // Every local development setting lives here. Add entries when a sample or Aspire app needs a new value.
 Setting[] settings =
 [
-    new("Microsoft Foundry", "Foundry:Endpoint", "Project Endpoint", IsHttpsUri,
-        "Enter an absolute HTTPS URI, for example https://<resource>.services.ai.azure.com/api/projects/<project>."),
+    new("Microsoft Foundry", "Foundry:Endpoint", "Project Endpoint", IsProjectEndpoint,
+        "Enter the Foundry project endpoint: https://<resource>.services.ai.azure.com/api/projects/<project>."),
     new("Microsoft Foundry", "Foundry:Deployment", "Deployment Name", value => value.Length > 0,
         "A deployment name is required."),
 ];
@@ -137,8 +137,11 @@ Console.WriteLine();
 Console.WriteLine("Configuration completed successfully.");
 return 0;
 
-static bool IsHttpsUri(string value) =>
-    Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps;
+// Matches the FoundrySwarm check: an absolute HTTPS URI ending in /api/projects/<project>.
+static bool IsProjectEndpoint(string value) =>
+    Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
+    uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) is [.., var api, var projects, _] &&
+    api.Equals("api", StringComparison.OrdinalIgnoreCase) && projects.Equals("projects", StringComparison.OrdinalIgnoreCase);
 
 static string RunUserSecrets(params string[] arguments)
 {

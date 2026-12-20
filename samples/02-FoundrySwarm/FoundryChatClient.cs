@@ -1,15 +1,20 @@
 using System.ClientModel;
+using System.Diagnostics;
 using System.Text.Json;
 using Azure.Identity;
 using Microsoft.Extensions.AI;
 
 namespace FoundrySwarm;
 
-// This client sits inside the function-invocation loop, so follow-up model requests are counted.
-internal sealed class FoundryChatClient(IChatClient innerClient) : DelegatingChatClient(innerClient)
+internal sealed record AgentUsage(int Calls, long? Input, long? Output, long? Total, TimeSpan Duration, string? Failure);
+
+// One metering client per agent. It sits inside that agent's function-invocation loop, so tool follow-up
+// requests are counted. The shared underlying model client is owned and disposed by Program.
+internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, bool verbose) : DelegatingChatClient(sharedClient)
 {
     private readonly Lock _gate = new();
     private readonly UsageDetails _usage = new();
+    private TimeSpan _duration;
     private int _calls;
     private string? _lastFailure;
 
@@ -17,20 +22,29 @@ internal sealed class FoundryChatClient(IChatClient innerClient) : DelegatingCha
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        int call;
         lock (_gate)
         {
-            _calls++;
+            call = ++_calls;
         }
 
+        var clock = Stopwatch.StartNew();
         try
         {
             var response = await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
-            if (response.Usage is { } usage)
+            lock (_gate)
             {
-                lock (_gate)
+                _duration += clock.Elapsed;
+                if (response.Usage is { } usage)
                 {
                     _usage.Add(usage);
                 }
+            }
+
+            if (verbose)
+            {
+                Console.WriteLine($"[{agent}] Model call #{call} | In: {Count(response.Usage?.InputTokenCount)} | " +
+                    $"Out: {Count(response.Usage?.OutputTokenCount)} | {clock.Elapsed.TotalSeconds:F1}s");
             }
 
             return response;
@@ -39,19 +53,33 @@ internal sealed class FoundryChatClient(IChatClient innerClient) : DelegatingCha
         {
             lock (_gate)
             {
+                _duration += clock.Elapsed;
                 _lastFailure = Describe(error);
             }
+
+            if (verbose)
+            {
+                Console.WriteLine($"[{agent}] Model call #{call} | Failed | {clock.Elapsed.TotalSeconds:F1}s");
+            }
+
             throw;
         }
     }
 
-    public (int Calls, long? Input, long? Output, long? Total, string? Failure) Snapshot()
+    public AgentUsage Snapshot()
     {
         lock (_gate)
         {
-            return (_calls, _usage.InputTokenCount, _usage.OutputTokenCount, _usage.TotalTokenCount, _lastFailure);
+            return new(_calls, _usage.InputTokenCount, _usage.OutputTokenCount, _usage.TotalTokenCount, _duration, _lastFailure);
         }
     }
+
+    // The underlying client is shared by every agent, so this wrapper must not dispose it.
+    protected override void Dispose(bool disposing)
+    {
+    }
+
+    internal static string Count(long? value) => value?.ToString("N0") ?? "N/A";
 
     private static string Describe(Exception error)
     {

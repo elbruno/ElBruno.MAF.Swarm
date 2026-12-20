@@ -22,7 +22,7 @@ internal sealed class SwarmRun(
         Check that you successfully claimed an open task before doing it. Complete tasks you own when their work is done.
         Provide structured recipient names and link questions, replies and tasks when relevant. If you need a response,
         post a question and end this turn to wait. You will be called again when new relevant messages arrive.
-        Only the coordinator can submit final output with swarm_finish.
+        Only the coordinator can submit final output with swarm_finish, and only after every task is completed.
         """;
 
     private static readonly JsonSerializerOptions PromptOptions = new() { Converters = { new JsonStringEnumConverter() } };
@@ -222,6 +222,14 @@ internal sealed class SwarmRun(
                             Emit(SwarmEventKind.TaskCompleted, sender, turn: senderTurn, message: message, task: task);
                             break;
                     }
+                }
+
+                if (message.Type == SwarmMessageType.FinalOutput && sender is not null)
+                {
+                    // Output is accepted only after every task completed, so task lifecycle notices queued while the
+                    // coordinator was running are resolved. Collaboration messages, even task-linked ones, are kept.
+                    sender.Inbox.RemoveAll(pending => pending.SequenceNumber < message.SequenceNumber && pending.Type is
+                        SwarmMessageType.Assignment or SwarmMessageType.TaskOpened or SwarmMessageType.TaskClaimed or SwarmMessageType.TaskCompleted);
                 }
 
                 if (route && message.Type != SwarmMessageType.FinalOutput)

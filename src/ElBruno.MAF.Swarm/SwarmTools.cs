@@ -39,9 +39,12 @@ internal static class SwarmTools
         if (isCoordinator)
         {
             tools.Add(AIFunctionFactory.Create(
-                (string output) => Invoke("swarm_finish", () => board.SetOutput(agent, output)),
+                (string output) => Invoke("swarm_finish", () => board.SetOutput(agent, output) is { } rejection
+                    ? new FinishResult(false, rejection)
+                    : new FinishResult(true, "Final output accepted.")),
                 "swarm_finish",
-                "Submit the final public output when the objective is satisfied. The swarm still needs to finish outstanding work."));
+                "Submit the final public output when the objective is satisfied. It is accepted only when every task is completed; " +
+                "otherwise it returns accepted=false with the reason and keeps any earlier output. Submitting again replaces the output."));
         }
 
         return new(new ChatOptions { Tools = tools });
@@ -52,7 +55,8 @@ internal static class SwarmTools
             try
             {
                 var result = operation();
-                report(name, result is not false, null);
+                var rejection = result is FinishResult { Accepted: false } finish ? finish.Message : null;
+                report(name, result is not false && rejection is null, rejection);
                 return result;
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException)
@@ -62,4 +66,6 @@ internal static class SwarmTools
             }
         }
     }
+
+    private sealed record FinishResult(bool Accepted, string Message);
 }

@@ -104,8 +104,8 @@ internal static class ArticleSwarm
                 return Use(Post("Artifact", revised, "reviewer", correction.Id, writingTask.Id));
             }
 
-            return input.Messages.Any(message => message.Type == SwarmMessageType.Decision)
-                ? Use(Call("swarm_complete_task", ("taskId", writingTask.Id), ("result", "Revised article approved.")))
+            return input.Messages.FirstOrDefault(message => message.Type == SwarmMessageType.Decision) is { } decision
+                ? Use(Call("swarm_complete_task", ("taskId", writingTask.Id), ("result", decision.Content)))
                 : Say("Waiting for review.");
         }
     }
@@ -124,9 +124,10 @@ internal static class ArticleSwarm
                 Call("swarm_create_task", ("content", "Draft and revise the technical article.")));
         }
 
-        return turn.Input.Messages.FirstOrDefault(message => message.Type == SwarmMessageType.Decision) is { } approval
-            ? Use(Call("swarm_finish", ("output", approval.Content)))
-            : Say("Waiting for the reviewed article.");
+        // Final output is accepted only after every task is completed, so wait for the writer to deliver the approved article.
+        return turn.Input.Messages.FirstOrDefault(message => message is { Type: SwarmMessageType.TaskCompleted, Sender: "writer" }) is { } article
+            ? Use(Call("swarm_finish", ("output", article.Content)))
+            : Say("Waiting for the approved article.");
     }
 
     private static ChatResponse Review(ScriptedTurn turn)

@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Text.Json.Serialization;
 
 namespace ElBruno.MAF.Swarm;
 
@@ -72,20 +73,34 @@ internal sealed class Blackboard(
         }
     }
 
-    public bool ClaimTask(string agent, Guid taskId)
+    // Ownership is checked and changed under one lock, so two agents can never own the same task.
+    // Only the Claimed outcome changes state and publishes a TaskClaimed message.
+    public ClaimResult ClaimTask(string agent, Guid taskId)
     {
         lock (_gate)
         {
             EnsureOpen();
-            if (!_tasks.TryGetValue(taskId, out var task) || task.State != SwarmTaskState.Open)
+            if (!_tasks.TryGetValue(taskId, out var task))
             {
-                return false;
+                return new(false, ClaimStatus.TaskNotFound, null, "No task with this ID exists in this run. Check the taskId.");
+            }
+
+            if (task.State == SwarmTaskState.Completed)
+            {
+                return new(false, ClaimStatus.AlreadyCompleted, task.Owner, "This task is already completed. Do not perform it.");
+            }
+
+            if (task.State == SwarmTaskState.Assigned)
+            {
+                return task.Owner == agent
+                    ? new(true, ClaimStatus.AlreadyOwnedByYou, agent, "This task is already assigned to you. Proceed with the work.")
+                    : new(false, ClaimStatus.OwnedByAnotherAgent, task.Owner, $"This task belongs to {task.Owner}. Do not perform it.");
             }
 
             task = task with { Owner = agent, State = SwarmTaskState.Assigned };
             _tasks[taskId] = task;
             Append(agent, [task.Creator], SwarmMessageType.TaskClaimed, task.Content, taskId: taskId, task: task);
-            return true;
+            return new(true, ClaimStatus.Claimed, agent, "You now own this task. Proceed with the work.");
         }
     }
 
@@ -195,3 +210,9 @@ internal sealed class Blackboard(
         }
     }
 }
+
+[JsonConverter(typeof(JsonStringEnumConverter<ClaimStatus>))]
+internal enum ClaimStatus { Claimed, AlreadyOwnedByYou, OwnedByAnotherAgent, AlreadyCompleted, TaskNotFound }
+
+// Returned to the model by swarm_claim_task. Success means the caller owns the task and should do the work.
+internal sealed record ClaimResult(bool Success, ClaimStatus Status, string? Owner, string Message);

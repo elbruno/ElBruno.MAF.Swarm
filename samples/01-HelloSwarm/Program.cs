@@ -1,6 +1,9 @@
 using ElBruno.MAF.Swarm;
 using HelloSwarm;
 
+// Emit UTF-8 so Unicode text is not degraded when the console uses a legacy code page.
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+
 using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, args) =>
 {

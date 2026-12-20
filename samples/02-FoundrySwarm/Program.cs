@@ -9,6 +9,9 @@ using Microsoft.Extensions.Configuration;
 const string defaultObjective = "Prepare a short technical article for .NET developers explaining how Microsoft.Extensions.AI " +
     "simplifies building AI applications. Include three practical benefits and a concise conclusion.";
 
+// Emit UTF-8 so model text (quotes, dashes, non-English letters) is not degraded by a legacy console code page.
+Console.OutputEncoding = System.Text.Encoding.UTF8;
+
 IConfiguration configuration;
 try
 {

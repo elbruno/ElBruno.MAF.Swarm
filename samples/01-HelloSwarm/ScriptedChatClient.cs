@@ -54,6 +54,19 @@ internal sealed class ScriptedTurn(ChatMessage[] history, ChatOptions? options)
         return result is null ? null : JsonSerializer.SerializeToElement(result.Result);
     }
 
+    // Every result of the tool in this turn, in call order, with the arguments that produced it.
+    public (FunctionCallContent Call, JsonElement Result)[] Results(string toolName)
+    {
+        var contents = history.Skip(_inputIndex + 1).SelectMany(message => message.Contents).ToArray();
+        var results = contents.OfType<FunctionResultContent>().ToDictionary(content => content.CallId);
+        return [.. contents.OfType<FunctionCallContent>()
+            .Where(call => call.Name == toolName && results.ContainsKey(call.CallId))
+            .Select(call => (call, JsonSerializer.SerializeToElement(results[call.CallId].Result)))];
+    }
+
+    public static bool Claimed(JsonElement? claim) =>
+        claim is { ValueKind: JsonValueKind.Object } result && result.GetProperty("success").GetBoolean();
+
     public static ChatResponse Say(string text) => new(new ChatMessage(ChatRole.Assistant, text));
 
     public static ChatResponse Use(params FunctionCallContent[] calls) =>

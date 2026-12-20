@@ -63,7 +63,7 @@ internal static class ArticleSwarm
             var input = turn.Input;
             if (!turn.IsNewTurn)
             {
-                if (turn.Result("swarm_claim_task") is { ValueKind: JsonValueKind.True } && turn.Result("swarm_publish") is null)
+                if (Claimed(turn.Result("swarm_claim_task")) && turn.Result("swarm_publish") is null)
                 {
                     var openTask = input.Messages.Single(message => message.Type == SwarmMessageType.TaskOpened);
                     return Use(Post("Question", "I outlined the article. Which .NET abstractions should I introduce?",

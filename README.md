@@ -88,6 +88,16 @@ After the run, the sample prints the aggregate summary and a per-agent table wit
 
 Press Ctrl+C to stop the run. Cancellation and the timeout return promptly even if the external provider has not finished its current request.
 
+The samples write UTF-8. If redirected output (for example `| Tee-Object`) shows characters such as `ΓÇÖ` instead of `’`, PowerShell is decoding the output with a legacy code page. Fix it for the current session only:
+
+```powershell
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
+```
+
+## Related Blog Posts
+
+- [.NET – Fixing Missing Required Parameter Model with Microsoft Foundry and Microsoft.Extensions.AI](https://brunocapuano.wordpress.com/2026/12/19/dotnet-fixing-missing-required-parameter-model-with-microsoft-foundry-and-microsoft-extensions-ai/)
+
 ## Roadmap
 
 Future work may add broader agent integration, dynamic participation, human intervention, a reusable dashboard, replay, telemetry, and Aspire integration. None is required to use the Phase 1 core.

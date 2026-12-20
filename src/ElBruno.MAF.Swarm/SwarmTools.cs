@@ -29,7 +29,9 @@ internal static class SwarmTools
             AIFunctionFactory.Create(
                 (Guid taskId) => Invoke("swarm_claim_task", () => board.ClaimTask(agent, taskId)),
                 "swarm_claim_task",
-                "Atomically claim an open task. A false result means you do not own the task and should not perform it."),
+                "Claim an open task (TaskOpened) before working on it. Assigned tasks are already yours; no claim is needed. " +
+                "Returns success, status (Claimed, AlreadyOwnedByYou, OwnedByAnotherAgent, AlreadyCompleted, TaskNotFound), owner and message. " +
+                "Do the work only when success is true."),
             AIFunctionFactory.Create(
                 (Guid taskId, string result) => Invoke("swarm_complete_task", () => board.CompleteTask(agent, taskId, result)),
                 "swarm_complete_task",
@@ -55,8 +57,14 @@ internal static class SwarmTools
             try
             {
                 var result = operation();
-                var rejection = result is FinishResult { Accepted: false } finish ? finish.Message : null;
-                report(name, result is not false && rejection is null, rejection);
+                var (succeeded, error) = result switch
+                {
+                    bool ok => (ok, null),
+                    ClaimResult claim => (claim.Success, claim.Success ? null : claim.Message),
+                    FinishResult finish => (finish.Accepted, finish.Accepted ? null : finish.Message),
+                    _ => (true, (string?)null)
+                };
+                report(name, succeeded, error);
                 return result;
             }
             catch (Exception error) when (error is ArgumentException or InvalidOperationException)

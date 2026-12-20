@@ -194,7 +194,7 @@ public sealed class CollaborationTests
         var readyToClaim = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var claimsSettled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var contenders = 0;
-        var claims = new ConcurrentDictionary<string, bool>();
+        var claims = new ConcurrentDictionary<string, JsonElement>();
         var events = new List<SwarmEvent>();
         var swarm = SwarmBuilder.Create()
             .WithCoordinator(ScriptedChatClient.Agent("Coordinator", turn => !turn.IsNewTurn ? Say("Done")
@@ -212,8 +212,10 @@ public sealed class CollaborationTests
         Assert.Equal(SwarmRunStatus.Completed, result.Status);
         var task = Assert.Single(result.Tasks);
         Assert.Equal(SwarmTaskState.Completed, task.State);
-        Assert.Equal(task.Owner, Assert.Single(claims, entry => entry.Value).Key);
-        Assert.Single(claims, entry => !entry.Value);
+        Assert.Equal(task.Owner, Assert.Single(claims, entry => entry.Value.GetProperty("success").GetBoolean()).Key);
+        var loser = Assert.Single(claims, entry => !entry.Value.GetProperty("success").GetBoolean()).Value;
+        Assert.Equal("OwnedByAnotherAgent", loser.GetProperty("status").GetString());
+        Assert.Equal(task.Owner, loser.GetProperty("owner").GetString());
         Assert.Single(events, evt => evt.Kind == SwarmEventKind.TaskClaimed);
         Assert.Single(events, evt => evt.Kind == SwarmEventKind.TaskCompleted);
         Assert.Single(events, evt => evt is { ToolName: "swarm_complete_task", ToolSucceeded: false });
@@ -244,7 +246,7 @@ public sealed class CollaborationTests
                 return Say("Done");
             }
 
-            claims[input.Agent] = turn.Result("swarm_claim_task") is { ValueKind: JsonValueKind.True };
+            claims[input.Agent] = turn.Result("swarm_claim_task")!.Value;
             if (claims.Count == 2)
             {
                 claimsSettled.TrySetResult();
@@ -252,6 +254,80 @@ public sealed class CollaborationTests
             await claimsSettled.Task.WaitAsync(token);
             return Use(Call("swarm_complete_task", ("taskId", taskId), ("result", "analysis")));
         }
+    }
+
+    [Fact]
+    public async Task ClaimResultsTellAgentsWhetherToProceedWithoutDuplicatingOwnership()
+    {
+        (FunctionCallContent Call, JsonElement Result)[] coordinatorClaims = [], workerClaims = [];
+        var events = new List<SwarmEvent>();
+        var swarm = SwarmBuilder.Create()
+            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", turn =>
+            {
+                if (turn.IsNewTurn)
+                {
+                    return turn.Input.Messages.Any(message => message.Type == SwarmMessageType.Objective)
+                        ? Use(Call("swarm_create_task", ("content", "Research"), ("assignee", "worker")),
+                            Call("swarm_create_task", ("content", "Write")))
+                        : Use(Finish("done"));
+                }
+
+                if (turn.Result("swarm_finish") is not null)
+                {
+                    return Say("Done");
+                }
+
+                if (turn.Result("swarm_claim_task") is null)
+                {
+                    var assigned = turn.Results("swarm_create_task")[0].Result.GetGuid();
+                    return Use(Call("swarm_claim_task", ("taskId", assigned)), Call("swarm_claim_task", ("taskId", Guid.NewGuid())));
+                }
+
+                coordinatorClaims = turn.Results("swarm_claim_task");
+                return Say("Waiting");
+            }))
+            .AddAgent("worker", ScriptedChatClient.Agent("Worker", turn =>
+            {
+                var tasks = turn.Input.Messages.Where(message => message.Type is SwarmMessageType.Assignment or SwarmMessageType.TaskOpened)
+                    .Select(message => message.TaskId!.Value).ToArray();
+                if (turn.IsNewTurn)
+                {
+                    return Use([.. tasks.Select(task => Call("swarm_claim_task", ("taskId", task)))]);
+                }
+
+                var claims = turn.Results("swarm_claim_task");
+                if (turn.Result("swarm_complete_task") is null)
+                {
+                    return Use([.. claims.Where(claim => Claimed(claim.Result))
+                        .Select(claim => Call("swarm_complete_task", ("taskId", claim.Call.Arguments!["taskId"]), ("result", "ok")))]);
+                }
+
+                if (claims.Length == tasks.Length)
+                {
+                    return Use(Call("swarm_claim_task", ("taskId", tasks[^1])));
+                }
+
+                workerClaims = claims;
+                return Say("Done");
+            }))
+            .Build(Limits with { MaxConcurrency = 1 });
+
+        var result = await swarm.RunAsync("Explain claim results", events.Add, TestContext.Current.CancellationToken);
+
+        Assert.Equal(SwarmRunStatus.Completed, result.Status);
+        var assignedTask = Assert.Single(result.Tasks, task => task.Content == "Research");
+        var openTask = Assert.Single(result.Tasks, task => task.Content == "Write");
+        Assert.Equal([("OwnedByAnotherAgent", false, "worker"), ("TaskNotFound", false, null)], coordinatorClaims.Select(Describe));
+        Assert.Equal([("AlreadyOwnedByYou", true, "worker"), ("Claimed", true, "worker"), ("AlreadyCompleted", false, "worker")],
+            workerClaims.Select(Describe));
+        Assert.Equal([assignedTask.Id, openTask.Id, openTask.Id], workerClaims.Select(claim => (Guid)claim.Call.Arguments!["taskId"]!));
+        Assert.Equal(openTask.Id, Assert.Single(result.Messages, message => message.Type == SwarmMessageType.TaskClaimed).TaskId);
+        Assert.Single(events, evt => evt.Kind == SwarmEventKind.TaskClaimed);
+        Assert.Equal(3, events.Count(evt => evt is { ToolName: "swarm_claim_task", ToolSucceeded: false, Error: not null }));
+
+        static (string?, bool, string?) Describe((FunctionCallContent Call, JsonElement Result) claim) =>
+            (claim.Result.GetProperty("status").GetString(), claim.Result.GetProperty("success").GetBoolean(),
+                claim.Result.TryGetProperty("owner", out var owner) ? owner.GetString() : null);
     }
 
     [Fact]

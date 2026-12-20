@@ -8,20 +8,23 @@ namespace HelloSwarm;
 // Only the sample knows the article workflow. Each agent responds to its own messages and tool results.
 internal static class ArticleSwarm
 {
+    public const string Objective = "Create a short technical article about building AI applications with .NET.";
+
+    // modelDelay only paces the simulated model calls (for example in Swarm Studio); the default keeps runs instant.
     public static Task<SwarmResult> RunAsync(Action<SwarmEvent>? onEvent = null, CancellationToken cancellationToken = default,
-        Action? onChatCall = null)
+        Action? onChatCall = null, TimeSpan modelDelay = default)
     {
         var writerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var writerWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var swarm = SwarmBuilder.Create()
-            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", Coordinate, onChatCall))
-            .AddAgent("researcher", ScriptedChatClient.Agent("Researcher", ResearchAsync, onChatCall))
-            .AddAgent("writer", ScriptedChatClient.Agent("Writer", Write, onChatCall))
-            .AddAgent("reviewer", ScriptedChatClient.Agent("Reviewer", Review, onChatCall))
+            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", Coordinate, onChatCall, modelDelay))
+            .AddAgent("researcher", ScriptedChatClient.Agent("Researcher", ResearchAsync, onChatCall, modelDelay))
+            .AddAgent("writer", ScriptedChatClient.Agent("Writer", Write, onChatCall, modelDelay))
+            .AddAgent("reviewer", ScriptedChatClient.Agent("Reviewer", Review, onChatCall, modelDelay))
             .Build();
 
-        return swarm.RunAsync("Create a short technical article about building AI applications with .NET.", evt =>
+        return swarm.RunAsync(Objective, evt =>
         {
             onEvent?.Invoke(evt);
             if (evt is { Kind: SwarmEventKind.AgentStateChanged, AgentName: "writer", AgentState: SwarmAgentState.Waiting, Turn: 1 })

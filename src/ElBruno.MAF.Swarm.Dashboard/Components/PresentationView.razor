@@ -1,0 +1,74 @@
+@* Presentation Mode: agents surround the shared Blackboard, which is the collaboration center. *@
+<div class="sd-presentation">
+    <div class="sd-presentation__column sd-presentation__column--left">
+        @foreach (var (agent, index) in Left.Select((agent, index) => (agent, index)))
+        {
+            <AgentCard @key="agent.Name" Agent="agent" Side="left" Bend="@BendFor(index, half)" Selected="IsSelected(agent)" Route="RouteFor(agent)" OnSelect="OnSelectAgent" />
+        }
+    </div>
+
+    <LiveBlackboard State="State" Large="true" SelectedAgent="@SelectedAgent" SelectedMessage="SelectedMessage"
+                    OnSelectAgent="OnSelectAgent" OnSelectMessage="OnSelectMessage" OnRun="OnRun">
+        @if (latest is not null && State.IsActive)
+        {
+            <footer class="sd-board__now">
+                <Icon Name="activity" />
+                <strong>@DashboardText.DisplayName(State, latest.Sender)</strong>
+                <span>published</span>
+                <span class="sd-type sd-type--@DashboardText.Css(latest.Type)">@DashboardText.Label(latest.Type)</span>
+                <span>@Audience(latest)</span>
+                <span class="sd-board__now-spacer"></span>
+                <span class="sd-chip sd-chip--muted">@State.RunningAgents running</span>
+            </footer>
+        }
+    </LiveBlackboard>
+
+    <div class="sd-presentation__column sd-presentation__column--right">
+        @foreach (var (agent, index) in Right.Select((agent, index) => (agent, index)))
+        {
+            <AgentCard @key="agent.Name" Agent="agent" Side="right" Bend="@BendFor(index, State.Agents.Length - half)" Selected="IsSelected(agent)" Route="RouteFor(agent)" OnSelect="OnSelectAgent" />
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
+    [Parameter] public string? SelectedAgent { get; set; }
+    [Parameter] public Guid? SelectedMessage { get; set; }
+    [Parameter] public EventCallback<string> OnSelectAgent { get; set; }
+    [Parameter] public EventCallback<Guid> OnSelectMessage { get; set; }
+    [Parameter] public EventCallback OnRun { get; set; }
+
+    private SwarmMessage? latest => DashboardText.LatestRoute(State);
+    private int half => (State.Agents.Length + 1) / 2;
+    private IEnumerable<SwarmAgentView> Left => State.Agents.Take(half);
+    private IEnumerable<SwarmAgentView> Right => State.Agents.Skip(half);
+
+    // Upper agents curve down toward the Blackboard and lower agents curve up; a single agent stays level.
+    private static string BendFor(int index, int count) =>
+        count <= 1 ? "level" : (index + 0.5) < count / 2.0 ? "down" : (index + 0.5) > count / 2.0 ? "up" : "level";
+
+    private bool IsSelected(SwarmAgentView agent) => string.Equals(agent.Name, SelectedAgent, StringComparison.OrdinalIgnoreCase);
+
+    private AgentCard.AgentRoute? RouteFor(SwarmAgentView agent)
+    {
+        if (!State.IsActive || latest is not { } message)
+        {
+            return null;
+        }
+
+        return DashboardText.RouteDirection(message, agent.Name) switch
+        {
+            "out" => new(message, "out", "Published", $"{agent.Profile.DisplayName} published a {DashboardText.Label(message.Type)} message to the Blackboard."),
+            "in" => new(message, "in", $"To @{agent.Name}", $"The latest message is addressed to {agent.Profile.DisplayName}. Delivery does not mean it has been read yet."),
+            "broadcast" => new(message, "broadcast", "Broadcast", "The latest message is public and visible to every agent."),
+            _ => null
+        };
+    }
+
+    private string Audience(SwarmMessage message) => message.Type == SwarmMessageType.FinalOutput
+        ? "for the user"
+        : message.Recipients.IsEmpty
+            ? "to all agents"
+            : "to " + string.Join(", ", message.Recipients.Select(name => "@" + name));
+}

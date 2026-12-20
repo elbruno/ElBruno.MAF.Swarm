@@ -1,0 +1,25 @@
+@* Developer Mode: communication graph, live Blackboard with tasks, and the inspector. *@
+<div class="sd-developer">
+    <section class="sd-panel sd-developer__graph">
+        <header class="sd-panel-header"><Icon Name="graph" /><h2>Agent Graph</h2>
+            <span class="sd-board__count">Click an agent to inspect it</span></header>
+        <AgentGraph State="State" SelectedAgent="@SelectedAgent" OnSelectAgent="OnSelectAgent" />
+    </section>
+    <div class="sd-developer__center">
+        <LiveBlackboard State="State" SelectedAgent="@SelectedAgent" SelectedMessage="SelectedMessage"
+                        OnSelectAgent="OnSelectAgent" OnSelectMessage="OnSelectMessage" OnRun="OnRun" />
+        <TaskList State="State" />
+    </div>
+    <AgentInspector State="State" SelectedAgent="@SelectedAgent" SelectedMessage="SelectedMessage" OnSelectMessage="OnSelectMessage" />
+    <ActivityStrip State="State" Now="Now" SelectedAgent="@SelectedAgent" OnSelectAgent="OnSelectAgent" />
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
+    [Parameter] public string? SelectedAgent { get; set; }
+    [Parameter] public Guid? SelectedMessage { get; set; }
+    [Parameter] public DateTimeOffset Now { get; set; }
+    [Parameter] public EventCallback<string> OnSelectAgent { get; set; }
+    [Parameter] public EventCallback<Guid> OnSelectMessage { get; set; }
+    [Parameter] public EventCallback OnRun { get; set; }
+}

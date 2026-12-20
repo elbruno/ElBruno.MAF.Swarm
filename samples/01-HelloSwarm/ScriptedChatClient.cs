@@ -7,22 +7,30 @@ using Microsoft.Extensions.AI;
 namespace HelloSwarm;
 
 // This offline model emits function calls; the real MAF client middleware invokes the tools.
+// An optional delay simulates model latency for live demos; it never changes the scripted decisions.
 internal sealed class ScriptedChatClient(
     Func<ScriptedTurn, CancellationToken, Task<ChatResponse>> respond,
-    Action? onCall = null) : IChatClient
+    Action? onCall = null,
+    TimeSpan delay = default) : IChatClient
 {
-    public static AIAgent Agent(string name, Func<ScriptedTurn, ChatResponse> respond, Action? onCall = null) =>
-        Agent(name, (turn, _) => Task.FromResult(respond(turn)), onCall);
+    public static AIAgent Agent(string name, Func<ScriptedTurn, ChatResponse> respond, Action? onCall = null, TimeSpan delay = default) =>
+        Agent(name, (turn, _) => Task.FromResult(respond(turn)), onCall, delay);
 
-    public static AIAgent Agent(string name, Func<ScriptedTurn, CancellationToken, Task<ChatResponse>> respond, Action? onCall = null) =>
-        new ChatClientAgent(new ScriptedChatClient(respond, onCall), name: name);
+    public static AIAgent Agent(string name, Func<ScriptedTurn, CancellationToken, Task<ChatResponse>> respond, Action? onCall = null,
+        TimeSpan delay = default) =>
+        new ChatClientAgent(new ScriptedChatClient(respond, onCall, delay), name: name);
 
-    public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
+    public async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         onCall?.Invoke();
-        return respond(new(messages.ToArray(), options), cancellationToken);
+        if (delay > TimeSpan.Zero)
+        {
+            await Task.Delay(delay, cancellationToken).ConfigureAwait(false);
+        }
+
+        return await respond(new(messages.ToArray(), options), cancellationToken).ConfigureAwait(false);
     }
 
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,

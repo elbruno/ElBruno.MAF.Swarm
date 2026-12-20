@@ -1,0 +1,32 @@
+@* Shown when the runtime reports the end of the run. The Blackboard stays available underneath. *@
+<section class="sd-result sd-result--@DashboardText.StatusCss(State)">
+    <span class="sd-result__status"><Icon Name="@(State.Status == SwarmRunStatus.Completed ? "check" : "stop")" /> @DashboardText.Status(State)</span>
+    <span class="sd-result__fact"><Icon Name="clock" /> @DashboardText.Clock(State.Elapsed(State.FinishedAt ?? DateTimeOffset.UtcNow))</span>
+    <span class="sd-result__fact"><Icon Name="tasks" /> @State.CompletedTasks / @State.Tasks.Length tasks</span>
+    <span class="sd-result__fact"><Icon Name="message" /> @State.Messages.Count messages</span>
+    <span class="sd-result__fact"><Icon Name="activity" /> @State.TotalTurns turns</span>
+    @if (State.Error is { } error)
+    {
+        <span class="sd-result__error" title="@error">@error</span>
+    }
+    <span class="sd-result__spacer"></span>
+    @if (State.Output is not null)
+    {
+        <button type="button" class="sd-button sd-button--primary" @onclick="() => _open = true"><Icon Name="article" /> Read final output</button>
+    }
+    else
+    {
+        <span class="sd-muted">No final output was accepted.</span>
+    }
+</section>
+
+@if (_open && State.Output is { } output)
+{
+    <DocumentDialog Title="Final output" Subtitle="Delivered by the coordinator" Markdown="@output" OnClose="() => _open = false" />
+}
+
+@code {
+    private bool _open;
+
+    [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
+}

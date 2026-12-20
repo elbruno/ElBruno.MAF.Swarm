@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "samples/03-SwarmStudio/SwarmStudio.AppHost/SwarmStudio.AppHost.csproj"
+  }
+}

@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>ElBruno.MAF.Swarm</PackageId>
-    <Version>0.1.0-preview.5</Version>
+    <Version>0.2.0-preview.1</Version>
     <Authors>Bruno Capuano</Authors>
     <Description>In-process collaboration for Microsoft Agent Framework agents using a shared Blackboard.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>swarm-nuget-icon.png</PackageIcon>
     <PackageTags>ai;agents;swarm;orchestration;microsoft-agent-framework</PackageTags>
     <RepositoryType>git</RepositoryType>
   </PropertyGroup>
@@ -14,5 +15,6 @@
     <PackageReference Include="Microsoft.Extensions.AI" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <None Include="..\..\LICENSE" Pack="true" PackagePath="\" />
+    <None Include="swarm-nuget-icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
 </Project>

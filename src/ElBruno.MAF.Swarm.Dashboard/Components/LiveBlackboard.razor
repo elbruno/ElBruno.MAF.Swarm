@@ -1,0 +1,229 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<section class="sd-board @(Large ? "sd-board--large" : "")">
+    <header class="sd-panel-header">
+        <Icon Name="message" />
+        <h2>Live Blackboard</h2>
+        <span class="sd-board__count">@State.Messages.Count @(State.Messages.Count == 1 ? "message" : "messages")</span>
+        <span class="sd-chip sd-chip--muted"><Icon Name="users" /> Shared by all agents</span>
+    </header>
+
+    <div class="sd-board__scroll" @ref="_scroll" tabindex="0" aria-label="Blackboard messages" aria-live="polite">
+        @if (State.Messages.Count == 0 && State.Phase == SwarmStudioPhase.Idle)
+        {
+            @* Educational empty state built from the scenario; it disappears as soon as a run starts. *@
+            <div class="sd-intro">
+                <h3 class="sd-intro__title"><Icon Name="board" /> How does this Swarm work?</h3>
+                @if (State.Scenario.Description is { } description)
+                {
+                    <p class="sd-intro__text">@description</p>
+                }
+                <ul class="sd-intro__agents">
+                    @foreach (var agent in State.Agents)
+                    {
+                        <li @key="agent.Name">
+                            <img src="@DashboardText.Avatar(agent.Profile)" alt="" />
+                            <span><strong>@agent.Profile.DisplayName</strong><span>@agent.Profile.Role</span></span>
+                        </li>
+                    }
+                </ul>
+                <p class="sd-intro__note">Agents collaborate through a shared Blackboard: they publish messages, mention each other, and own tasks.</p>
+                @if (OnRun.HasDelegate)
+                {
+                    <button type="button" class="sd-button sd-button--run sd-button--large" @onclick="OnRun">
+                        <Icon Name="play" /> @(State.Scenario.IsSimulation ? "Run simulation" : "Run")
+                    </button>
+                }
+            </div>
+        }
+        else if (State.Messages.Count == 0)
+        {
+            <div class="sd-empty">
+                <Icon Name="board" Class="sd-empty__icon" />
+                <p>Waiting for the first message...</p>
+            </div>
+        }
+
+        @foreach (var message in State.Messages)
+        {
+            var isLatest = ReferenceEquals(message, latest) && State.IsActive;
+            var related = SelectedAgent is null || DashboardText.Involves(message, SelectedAgent);
+            var expanded = _expanded.Contains(message.Id);
+            var lines = SwarmMarkdown.LineCount(message.Content);
+            var isDocument = SwarmMarkdown.IsDocument(message);
+            var isLong = !isDocument && (message.Content.Length > CollapseCharacters || lines > CollapseLines);
+            var sender = State.ProfileFor(message.Sender);
+            <article @key="message.Id"
+                     class="sd-message sd-message--@DashboardText.Css(message.Type) @(isLatest ? "sd-message--latest" : "") @(related ? "" : "sd-message--dim") @(SelectedMessage == message.Id ? "sd-message--selected" : "")"
+                     @onclick="() => OnSelectMessage.InvokeAsync(message.Id)">
+                <img class="sd-message__avatar" src="@DashboardText.Avatar(sender)" alt="" />
+                <div class="sd-message__body">
+                    <div class="sd-message__meta">
+                        <span class="sd-message__time">@DashboardText.Relative(State, message.Timestamp)</span>
+                        <button type="button" class="sd-message__sender" @onclick:stopPropagation="true"
+                                @onclick="() => OnSelectAgent.InvokeAsync(message.Sender)">
+                            @DashboardText.DisplayName(State, message.Sender)
+                        </button>
+                        <span class="sd-type sd-type--@DashboardText.Css(message.Type)">@DashboardText.Label(message.Type)</span>
+                        <span class="sd-message__seq">#@message.SequenceNumber</span>
+                    </div>
+                    <div class="sd-message__routing">
+                        @if (message.Recipients.IsEmpty)
+                        {
+                            <span class="sd-mention sd-mention--all" title="Broadcast: visible to every agent">@@all</span>
+                        }
+                        @foreach (var recipient in message.Recipients)
+                        {
+                            <button type="button" class="sd-mention" @onclick:stopPropagation="true"
+                                    @onclick="() => OnSelectAgent.InvokeAsync(recipient)">@@@recipient</button>
+                        }
+                        @if (message.TaskId is { } taskId)
+                        {
+                            <span class="sd-chip sd-chip--task" title="@DashboardText.TaskTitle(State, taskId)"><Icon Name="tasks" /> Task @DashboardText.ShortId(taskId)</span>
+                        }
+                        @if (message.ReplyTo is { } replyTo && State.Messages.FirstOrDefault(candidate => candidate.Id == replyTo) is { } original)
+                        {
+                            <button type="button" class="sd-chip sd-chip--reply" @onclick:stopPropagation="true"
+                                    @onclick="() => OnSelectMessage.InvokeAsync(original.Id)">
+                                <Icon Name="reply" /> Reply to #@original.SequenceNumber @DashboardText.DisplayName(State, original.Sender)
+                            </button>
+                        }
+                    </div>
+                    @if (isDocument)
+                    {
+                        var title = SwarmMarkdown.Title(message.Content);
+                        <div class="sd-doc">
+                            <Icon Name="article" Class="sd-doc__icon" />
+                            <div class="sd-doc__text">
+                                <div class="sd-doc__title">@(title ?? "Untitled document")</div>
+                                <div class="sd-doc__meta">@(title is null ? "Document" : "Markdown document") · @lines lines</div>
+                            </div>
+                            <div class="sd-doc__actions" @onclick:stopPropagation="true">
+                                <button type="button" class="sd-link-button" @onclick="() => _viewing = message">View</button>
+                                <button type="button" class="sd-link-button" @onclick="() => Toggle(message.Id)">@(expanded ? "Collapse" : "Expand")</button>
+                                <button type="button" class="sd-link-button" @onclick="() => CopyAsync(message)">@(_copied == message.Id ? "Copied" : "Copy")</button>
+                            </div>
+                        </div>
+                        @if (expanded)
+                        {
+                            <div class="sd-markdown sd-message__markdown">@((MarkupString)SwarmMarkdown.ToSafeHtml(message.Content))</div>
+                        }
+                    }
+                    else
+                    {
+                        <div class="sd-message__content @(isLong && !expanded ? "sd-message__content--collapsed" : "")">@message.Content</div>
+                        @if (isLong)
+                        {
+                            <button type="button" class="sd-link-button" @onclick:stopPropagation="true" @onclick="() => Toggle(message.Id)">
+                                @(expanded ? "Show less" : $"Show full message ({lines} lines)")
+                            </button>
+                        }
+                    }
+                </div>
+            </article>
+        }
+    </div>
+    <button type="button" class="sd-board__latest" @onclick="JumpToLatestAsync"><Icon Name="arrow-down" /> Latest message</button>
+
+    @ChildContent
+</section>
+
+@if (_viewing is { } viewing)
+{
+    <DocumentDialog Title="@(SwarmMarkdown.Title(viewing.Content) ?? "Untitled document")"
+                    Subtitle="@($"{DashboardText.Label(viewing.Type)} by {DashboardText.DisplayName(State, viewing.Sender)} · #{viewing.SequenceNumber}")"
+                    Markdown="@viewing.Content" OnClose="() => _viewing = null" />
+}
+
+@code {
+    private const int CollapseCharacters = 420;
+    private const int CollapseLines = 7;
+    private readonly HashSet<Guid> _expanded = [];
+    private ElementReference _scroll;
+    private IJSObjectReference? _module;
+    private int _renderedMessages = -1;
+    private SwarmMessage? _viewing;
+    private Guid? _copied;
+    private SwarmMessage? latest => State.Messages.LastOrDefault();
+
+    [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
+    [Parameter] public bool Large { get; set; }
+    [Parameter] public string? SelectedAgent { get; set; }
+    [Parameter] public Guid? SelectedMessage { get; set; }
+    [Parameter] public EventCallback<string> OnSelectAgent { get; set; }
+    [Parameter] public EventCallback<Guid> OnSelectMessage { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public EventCallback OnRun { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (State.Messages.Count == 0)
+        {
+            _expanded.Clear();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        try
+        {
+            if (firstRender)
+            {
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", DashboardText.ScriptPath);
+                await _module.InvokeVoidAsync("attachBoard", _scroll);
+            }
+
+            // Only new messages move the view, and only while the user follows the latest activity.
+            if (_module is not null && State.Messages.Count != _renderedMessages)
+            {
+                _renderedMessages = State.Messages.Count;
+                await _module.InvokeVoidAsync("follow", _scroll);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private void Toggle(Guid id)
+    {
+        if (!_expanded.Remove(id))
+        {
+            _expanded.Add(id);
+        }
+    }
+
+    private async Task CopyAsync(SwarmMessage message)
+    {
+        _copied = await DashboardText.CopyAsync(JS, message.Content) ? message.Id : null;
+    }
+
+    private async Task JumpToLatestAsync()
+    {
+        try
+        {
+            if (_module is not null)
+            {
+                await _module.InvokeVoidAsync("latest", _scroll);
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

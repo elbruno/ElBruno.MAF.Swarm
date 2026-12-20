@@ -1,0 +1,63 @@
+@* One agent in Presentation Mode. The route connects the agent with the shared Blackboard for the latest message. *@
+<div class="sd-agent sd-agent--@DashboardText.Css(Agent.State) sd-agent--@Side @(Selected ? "sd-agent--selected" : "")"
+     @onclick="() => OnSelect.InvokeAsync(Agent.Name)" role="button" tabindex="0" aria-label="@($"{Agent.Profile.DisplayName}, {Agent.State}")">
+    <div class="sd-agent__figure">
+        <div class="sd-agent__glow"></div>
+        <div class="sd-agent__ring"></div>
+        <img class="sd-agent__avatar" src="@DashboardText.Avatar(Agent.Profile)" alt="@Agent.Profile.DisplayName" />
+        @if (Route is { } pulse)
+        {
+            @* Sender highlight, or a subtle pulse when the message reaches an addressed agent. It never means the message was read. *@
+            <div @key="pulse.Message.Id" class="sd-agent__pulse sd-agent__pulse--@pulse.Direction"></div>
+        }
+    </div>
+    <div class="sd-agent__label">
+        <div class="sd-agent__name">@Agent.Profile.DisplayName</div>
+        <div class="sd-agent__role">@Agent.Profile.Role</div>
+        <div class="sd-agent__status">
+            <span class="sd-state sd-state--@DashboardText.Css(Agent.State)"><span class="sd-state__dot"></span>@Agent.State</span>
+            <span class="sd-agent__turn">Turn @Agent.Turns</span>
+        </div>
+        @if (Agent.Error is { } error)
+        {
+            <div class="sd-agent__error" title="@error">@error</div>
+        }
+    </div>
+    @if (Route is { } route)
+    {
+        var (x0, y0, x1, y1) = Points(route.Direction);
+        var path = FormattableString.Invariant($"M{x0} {y0} C50 {y0} 50 {y1} {x1} {y1}");
+        @* Keyed by message, so each new message replaces the previous animation instead of queuing another one. *@
+        <div @key="route.Message.Id" class="sd-route sd-route--@route.Direction sd-route--@Bend" title="@route.Title"
+             style="@FormattableString.Invariant($"--x0:{x0}%;--y0:{y0}%;--x1:{x1}%;--y1:{y1}%")">
+            <svg class="sd-route__svg" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+                <path class="sd-route__glow" d="@path" />
+                <path class="sd-route__path" d="@path" />
+            </svg>
+            <span class="sd-route__envelope"><Icon Name="mail" /></span>
+            <span class="sd-route__label">@route.Label</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SwarmAgentView Agent { get; set; } = default!;
+    [Parameter] public string Side { get; set; } = "left";
+
+    /// <summary>"down" for upper agents, "up" for lower agents, or "level", so routes curve toward the Blackboard center.</summary>
+    [Parameter] public string Bend { get; set; } = "level";
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public AgentRoute? Route { get; set; }
+    [Parameter] public EventCallback<string> OnSelect { get; set; }
+
+    // Route coordinates in a 0-100 box between the avatar and the Blackboard edge; outgoing routes start at the agent.
+    private (int X0, int Y0, int X1, int Y1) Points(string direction)
+    {
+        var agentX = Side == "left" ? 0 : 100;
+        var (agentY, boardY) = Bend switch { "down" => (15, 85), "up" => (85, 15), _ => (50, 50) };
+        return direction == "out" ? (agentX, agentY, 100 - agentX, boardY) : (100 - agentX, boardY, agentX, agentY);
+    }
+
+    /// <summary>Direction is "out" (published to the Blackboard), "in" (addressed to this agent) or "broadcast".</summary>
+    public sealed record AgentRoute(SwarmMessage Message, string Direction, string Label, string Title);
+}

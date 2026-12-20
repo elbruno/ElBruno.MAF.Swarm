@@ -1,0 +1,157 @@
+namespace ElBruno.MAF.Swarm.Dashboard;
+
+/// <summary>
+/// Holds the active run for one user session (register it as a scoped service so each Blazor circuit gets its own).
+/// Swarm events only swap an immutable snapshot; rendering happens later on the renderer's synchronization context.
+/// </summary>
+public sealed class SwarmStudioSession : IDisposable
+{
+    private readonly Lock _gate = new();
+    private CancellationTokenSource? _stop;
+    private int _generation;
+
+    public SwarmDashboardState? State { get; private set; }
+
+    /// <summary>Raised after every state change. Handlers must return quickly; Blazor components should call InvokeAsync.</summary>
+    public event Action? Changed;
+
+    /// <summary>Selects the scenario to display. An idle or finished session switches immediately; an active run is kept.</summary>
+    public void Use(SwarmStudioScenario scenario)
+    {
+        lock (_gate)
+        {
+            if (ReferenceEquals(State?.Scenario, scenario) || State is { IsActive: true })
+            {
+                return;
+            }
+
+            _generation++;
+            State = SwarmDashboardState.Create(scenario);
+        }
+
+        Changed?.Invoke();
+    }
+
+    /// <summary>Starts a new run with fresh state. Returns false when no scenario is selected or a run is already active.</summary>
+    public bool Start(string? option = null)
+    {
+        SwarmRunRequest request;
+        SwarmStudioScenario scenario;
+        int generation;
+        lock (_gate)
+        {
+            if (State is null || State.IsActive)
+            {
+                return false;
+            }
+
+            generation = ++_generation;
+            // The previous source is not disposed: a run that is still unwinding may hold registrations on its token.
+            _stop = new CancellationTokenSource();
+            scenario = State.Scenario;
+            State = SwarmDashboardState.Create(scenario) with
+            {
+                Phase = SwarmStudioPhase.Running,
+                Option = option,
+                StartedAt = DateTimeOffset.UtcNow
+            };
+            request = new SwarmRunRequest(
+                evt => Update(generation, state => state.Apply(evt)),
+                () => Update(generation, state => state with { ModelCalls = state.ModelCalls + 1 }),
+                option,
+                _stop.Token);
+        }
+
+        Changed?.Invoke();
+        // Run away from the caller's synchronization context so the scheduler never waits for the UI.
+        _ = Task.Run(() => RunAsync(scenario, request, generation));
+        return true;
+    }
+
+    /// <summary>Requests cancellation. Messages stay available, and the runtime reports the final status.</summary>
+    public void Stop()
+    {
+        CancellationTokenSource? stop;
+        lock (_gate)
+        {
+            if (State is not { Phase: SwarmStudioPhase.Running })
+            {
+                return;
+            }
+
+            State = State with { Phase = SwarmStudioPhase.Stopping };
+            stop = _stop;
+        }
+
+        Changed?.Invoke();
+        stop?.Cancel();
+    }
+
+    /// <summary>Clears a finished run. Late events from that run are ignored afterwards.</summary>
+    public void Reset()
+    {
+        lock (_gate)
+        {
+            if (State is null || State.IsActive)
+            {
+                return;
+            }
+
+            _generation++;
+            State = SwarmDashboardState.Create(State.Scenario);
+        }
+
+        Changed?.Invoke();
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _generation++;
+        }
+
+        _stop?.Cancel();
+    }
+
+    private async Task RunAsync(SwarmStudioScenario scenario, SwarmRunRequest request, int generation)
+    {
+        try
+        {
+            var result = await scenario.RunAsync(request).ConfigureAwait(false);
+            // Normally SwarmFinished already ended the run; this only covers hosts that end without that event.
+            Update(generation, state => state.Phase == SwarmStudioPhase.Finished
+                ? state
+                : state.Finish(result.Status, null, DateTimeOffset.UtcNow) with { Output = result.Output });
+        }
+        catch (OperationCanceledException) when (request.CancellationToken.IsCancellationRequested)
+        {
+            Update(generation, state => state.Finish(SwarmRunStatus.Cancelled, null, DateTimeOffset.UtcNow));
+        }
+        catch (Exception error)
+        {
+            Update(generation, state => state.Finish(SwarmRunStatus.Failed, error.Message, DateTimeOffset.UtcNow));
+        }
+    }
+
+    private void Update(int generation, Func<SwarmDashboardState, SwarmDashboardState> change)
+    {
+        lock (_gate)
+        {
+            if (generation != _generation || State is null)
+            {
+                return;
+            }
+
+            var updated = change(State);
+            if (ReferenceEquals(updated, State))
+            {
+                return;
+            }
+
+            State = updated;
+        }
+
+        Changed?.Invoke();
+    }
+}

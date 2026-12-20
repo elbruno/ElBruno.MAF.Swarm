@@ -1,0 +1,45 @@
+@inject IJSRuntime JS
+
+@* Shows a Markdown document as a safe preview or as its original source. Copy always copies the original Markdown. *@
+<div class="sd-dialog-backdrop" @onclick="OnClose">
+    <div class="sd-dialog" role="dialog" aria-modal="true" aria-label="@Title" @onclick:stopPropagation="true">
+        <header class="sd-dialog__header">
+            <Icon Name="article" />
+            <h2>@Title</h2>
+            @if (Subtitle is not null)
+            {
+                <span class="sd-chip sd-chip--muted">@Subtitle</span>
+            }
+            <span class="sd-result__spacer"></span>
+            <div class="sd-segmented sd-segmented--small" role="group" aria-label="Document view">
+                <button type="button" class="@(_source ? "" : "sd-segmented--on")" aria-pressed="@(!_source)" @onclick="() => _source = false">Preview</button>
+                <button type="button" class="@(_source ? "sd-segmented--on" : "")" aria-pressed="@_source" @onclick="() => _source = true">Markdown</button>
+            </div>
+            <button type="button" class="sd-button" @onclick="CopyAsync"><Icon Name="copy" /> @(_copied ? "Copied" : "Copy")</button>
+            <button type="button" class="sd-icon-button" aria-label="Close" @onclick="OnClose"><Icon Name="close" /></button>
+        </header>
+        @if (_source)
+        {
+            <pre class="sd-dialog__content sd-dialog__source">@Markdown</pre>
+        }
+        else
+        {
+            <div class="sd-dialog__content sd-markdown">@((MarkupString)SwarmMarkdown.ToSafeHtml(Markdown))</div>
+        }
+    </div>
+</div>
+
+@code {
+    private bool _source;
+    private bool _copied;
+
+    [Parameter, EditorRequired] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter, EditorRequired] public string Markdown { get; set; } = "";
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private async Task CopyAsync()
+    {
+        _copied = await DashboardText.CopyAsync(JS, Markdown);
+    }
+}

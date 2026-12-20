@@ -1,0 +1,51 @@
+@* Running periods per agent, derived from AgentStateChanged events. *@
+<section class="sd-activity">
+    <header class="sd-panel-header sd-panel-header--small">
+        <Icon Name="activity" /><h2>Execution activity</h2>
+        <span class="sd-board__count">Bars show when each agent was running a turn</span>
+    </header>
+    <div class="sd-activity__rows">
+        @foreach (var agent in State.Agents)
+        {
+            var selected = string.Equals(agent.Name, SelectedAgent, StringComparison.OrdinalIgnoreCase);
+            <div @key="agent.Name" class="sd-activity__row @(selected ? "sd-activity__row--selected" : "")">
+                <span class="sd-activity__name"><img src="@DashboardText.Avatar(agent.Profile)" alt="" />@agent.Profile.DisplayName</span>
+                <span class="sd-activity__track">
+                    @foreach (var span in State.Activity.Where(span => span.Agent == agent.Name))
+                    {
+                        var start = Percent(span.Start);
+                        var width = Math.Max(0.6, Percent(span.End ?? Now) - start);
+                        <button type="button" class="sd-activity__bar @(span.End is null ? "sd-activity__bar--running" : "")"
+                                style="left:@Css(start)%;width:@Css(width)%" title="@Tooltip(agent, span)"
+                                aria-label="@Tooltip(agent, span)" @onclick="() => OnSelectAgent.InvokeAsync(agent.Name)"></button>
+                    }
+                </span>
+            </div>
+        }
+        <div class="sd-activity__axis">
+            <span>00:00</span><span>@DashboardText.Clock(total / 2)</span><span>@DashboardText.Clock(total)</span>
+        </div>
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
+    [Parameter] public DateTimeOffset Now { get; set; }
+    [Parameter] public string? SelectedAgent { get; set; }
+    [Parameter] public EventCallback<string> OnSelectAgent { get; set; }
+
+    private TimeSpan total => State.Elapsed(Now) < TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : State.Elapsed(Now);
+
+    private double Percent(DateTimeOffset at) => State.StartedAt is { } start
+        ? Math.Clamp((at - start) / total * 100, 0, 100)
+        : 0;
+
+    // Built only from AgentStateChanged timestamps; a running turn has no end yet.
+    private string Tooltip(SwarmAgentView agent, SwarmActivitySpan span) =>
+        $"{agent.Profile.DisplayName}, turn {span.Turn}\nStarted {DashboardText.Relative(State, span.Start)}\n"
+        + (span.End is { } end
+            ? $"Ended {DashboardText.Relative(State, end)}\nDuration {DashboardText.Seconds(end - span.Start)}"
+            : $"Running for {DashboardText.Seconds(Now - span.Start)}");
+
+    private static string Css(double value) => value.ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
+}

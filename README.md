@@ -94,13 +94,49 @@ The samples write UTF-8. If redirected output (for example `| Tee-Object`) shows
 [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new()
 ```
 
+## Swarm Studio
+
+Swarm Studio is a Blazor dashboard, launched with Aspire, that visualizes a real Swarm run as it happens. The sample runs the same scripted HelloSwarm scenario offline, so it needs no AI service or credentials.
+
+Requirements: the .NET 11 SDK, the [Aspire CLI](https://aspire.dev/get-started/install-cli/), and a trusted development certificate (`dotnet dev-certs https --trust`). From the repository root:
+
+```powershell
+aspire run
+```
+
+Open the `swarmstudio` endpoint from the Aspire dashboard and press **Run**.
+
+- **Presentation** mode places the bee agents around a large Live Blackboard, highlights active agents, and draws the latest message route. It is designed for talks and live demos.
+- **Developer** mode shows the agent graph, Blackboard, an inspector for the selected agent or message, tasks with owners, and a per-agent execution activity strip.
+- Switching modes keeps the current run. **Stop** cancels the run and keeps what happened; **Reset** clears it.
+- **Speed** sets the simulated model delay per call: Fast (250 ms), Normal (1200 ms), or Slow (2500 ms). The delay lives in the sample's scripted chat client, not in the core.
+- Long document-like messages, such as the article drafts, appear as compact previews with **View**, **Expand**, and **Copy**. The final output and documents open in a dialog with a formatted **Preview** and the original **Markdown**.
+- Keyboard shortcuts: **F** toggles browser full screen (also available as the **Full screen** button) and **D** switches between Presentation and Developer mode. Shortcuts are ignored while typing in a field.
+
+Everything shown comes from `SwarmEvent` values emitted by the core. Telemetry reports agents, turns, messages, tasks, tool calls, and simulated model calls; tokens show N/A because scripted clients report no usage.
+
+The dashboard is the reusable Razor Class Library `ElBruno.MAF.Swarm.Dashboard`. A host registers it, links its stylesheet, and describes a scenario:
+
+```csharp
+builder.Services.AddSwarmDashboard();
+```
+
+```razor
+<link rel="stylesheet" href="@Assets["_content/ElBruno.MAF.Swarm.Dashboard/swarm-dashboard.css"]" />
+<SwarmStudioDashboard Scenario="MyScenario.Definition" />
+```
+
+A `SwarmStudioScenario` provides the objective, agent profiles (display name, role, and optional avatar URL), and a delegate that runs the Swarm and forwards its events. Agents without an avatar use `SwarmDashboardImages.DefaultBee`. See `samples/03-SwarmStudio/SwarmStudio.Web/HelloSwarmScenario.cs`.
+
+Current limitations: the objective is fixed by the scenario, there is no pause or step-through, runs are kept per browser session only, and model calls are counted for the whole run rather than per agent.
+
 ## Related Blog Posts
 
 - [.NET – Fixing Missing Required Parameter Model with Microsoft Foundry and Microsoft.Extensions.AI](https://brunocapuano.wordpress.com/2026/12/19/dotnet-fixing-missing-required-parameter-model-with-microsoft-foundry-and-microsoft-extensions-ai/)
 
 ## Roadmap
 
-Future work may add broader agent integration, dynamic participation, human intervention, a reusable dashboard, replay, telemetry, and Aspire integration. None is required to use the Phase 1 core.
+Future work may add broader agent integration, dynamic participation, human intervention, live model scenarios in Swarm Studio, replay, and OpenTelemetry. None is required to use the core library, which stays independent of Aspire, ASP.NET Core, and Blazor.
 
 References: [Agent Framework agent runs](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/running-agents), [workflow orchestrations](https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/), and [Microsoft.Extensions.AI](https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai).
 

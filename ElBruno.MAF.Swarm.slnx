@@ -3,8 +3,14 @@
     <Project Path="samples/01-HelloSwarm/HelloSwarm.csproj" />
     <Project Path="samples/02-FoundrySwarm/FoundrySwarm.csproj" />
   </Folder>
+  <Folder Name="/samples/03-SwarmStudio/">
+    <Project Path="samples/03-SwarmStudio/SwarmStudio.AppHost/SwarmStudio.AppHost.csproj" />
+    <Project Path="samples/03-SwarmStudio/SwarmStudio.ServiceDefaults/SwarmStudio.ServiceDefaults.csproj" />
+    <Project Path="samples/03-SwarmStudio/SwarmStudio.Web/SwarmStudio.Web.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj" />
+    <Project Path="src/ElBruno.MAF.Swarm.Dashboard/ElBruno.MAF.Swarm.Dashboard.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/ElBruno.MAF.Swarm.Tests/ElBruno.MAF.Swarm.Tests.csproj" />

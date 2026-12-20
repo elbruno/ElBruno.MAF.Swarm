@@ -1,0 +1,40 @@
+@* Compact task list with ownership taken from TaskCreated, TaskAssigned, TaskClaimed and TaskCompleted events. *@
+<section class="sd-tasks">
+    <header class="sd-panel-header sd-panel-header--small">
+        <Icon Name="tasks" /><h2>Tasks</h2>
+        <span class="sd-board__count">@State.CompletedTasks / @State.Tasks.Length completed</span>
+    </header>
+    @if (State.Tasks.IsEmpty)
+    {
+        <p class="sd-muted sd-tasks__empty">No tasks yet.</p>
+    }
+    else
+    {
+        <ul>
+            @foreach (var task in State.Tasks)
+            {
+                var owner = task.Owner is null ? null : State.FindAgent(task.Owner);
+                <li @key="task.Id" class="sd-task sd-task--@task.State.ToString().ToLowerInvariant()">
+                    <span class="sd-task__check">@if (task.State == SwarmTaskState.Completed) { <Icon Name="check" /> }</span>
+                    <span class="sd-task__content" title="@task.Content">@task.Content</span>
+                    <span class="sd-task__owner">
+                        @if (owner is not null)
+                        {
+                            <img src="@DashboardText.Avatar(owner.Profile)" alt="" /> @owner.Profile.DisplayName
+                        }
+                        else
+                        {
+                            <span class="sd-muted">Unclaimed</span>
+                        }
+                    </span>
+                    <span class="sd-task-state sd-task-state--@task.State.ToString().ToLowerInvariant()">@task.State</span>
+                    <code class="sd-task__id" title="@task.Id">@DashboardText.ShortId(task.Id)</code>
+                </li>
+            }
+        </ul>
+    }
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
+}

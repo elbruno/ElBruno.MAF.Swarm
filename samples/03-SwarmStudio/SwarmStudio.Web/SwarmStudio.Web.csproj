@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- The web sample runs the same scripted HelloSwarm scenario as the console sample. -->
+    <Compile Include="..\..\01-HelloSwarm\ArticleSwarm.cs" Link="HelloSwarm\ArticleSwarm.cs" />
+    <Compile Include="..\..\01-HelloSwarm\ScriptedChatClient.cs" Link="HelloSwarm\ScriptedChatClient.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\src\ElBruno.MAF.Swarm\ElBruno.MAF.Swarm.csproj" />
+    <ProjectReference Include="..\..\..\src\ElBruno.MAF.Swarm.Dashboard\ElBruno.MAF.Swarm.Dashboard.csproj" />
+    <ProjectReference Include="..\SwarmStudio.ServiceDefaults\SwarmStudio.ServiceDefaults.csproj" />
+  </ItemGroup>
+</Project>

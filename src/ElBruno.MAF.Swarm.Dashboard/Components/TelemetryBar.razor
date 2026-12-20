@@ -1,0 +1,21 @@
+@* Values come from runtime events and the host's model-call callback. Token usage is never invented. *@
+<footer class="sd-telemetry" aria-label="Run telemetry">
+    <span class="sd-telemetry__title"><Icon Name="activity" /> Telemetry</span>
+    <span class="sd-telemetry__item"><span>Status</span><strong class="sd-text--@DashboardText.StatusCss(State)">@DashboardText.Status(State)</strong></span>
+    <span class="sd-telemetry__item"><span>Agents</span><strong>@State.Agents.Length</strong></span>
+    <span class="sd-telemetry__item"><span>Running</span><strong class="@(State.RunningAgents > 0 ? "sd-text--running" : "")">@State.RunningAgents</strong></span>
+    <span class="sd-telemetry__item"><span>Turns</span><strong>@State.TotalTurns</strong></span>
+    <span class="sd-telemetry__item"><span>Messages</span><strong>@State.Messages.Count</strong></span>
+    <span class="sd-telemetry__item"><span>Tasks</span><strong>@State.CompletedTasks / @State.Tasks.Length</strong></span>
+    <span class="sd-telemetry__item"><span>Tool calls</span><strong>@State.ToolInvocations</strong>@if (State.FailedToolInvocations > 0) {<em class="sd-text--failed">(@State.FailedToolInvocations failed)</em>}</span>
+    <span class="sd-telemetry__item" title="@(State.Scenario.IsSimulation ? "Calls to the scripted chat clients. No real model inference is performed." : "Logical model calls reported by the host.")">
+        <span>@(State.Scenario.IsSimulation ? "Simulated model calls" : "Model calls")</span><strong>@State.ModelCalls</strong>
+    </span>
+    <span class="sd-telemetry__item" title="@(State.Scenario.IsSimulation ? "Simulated models do not report token usage." : "Token usage is not reported to the dashboard yet.")"><span>Tokens</span><strong>N/A</strong></span>
+    <span class="sd-telemetry__item sd-telemetry__elapsed"><Icon Name="clock" /><strong>@DashboardText.Clock(State.Elapsed(Now))</strong></span>
+</footer>
+
+@code {
+    [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
+    [Parameter] public DateTimeOffset Now { get; set; }
+}

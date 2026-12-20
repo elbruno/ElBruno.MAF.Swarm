@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk.Razor">
+  <PropertyGroup>
+    <PackageId>ElBruno.MAF.Swarm.Dashboard</PackageId>
+    <Version>0.2.0-preview.1</Version>
+    <Authors>Bruno Capuano</Authors>
+    <Description>Reusable Blazor components that visualize ElBruno.MAF.Swarm executions in real time.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageTags>ai;agents;swarm;blazor;dashboard;microsoft-agent-framework</PackageTags>
+    <RepositoryType>git</RepositoryType>
+  </PropertyGroup>
+  <ItemGroup>
+    <SupportedPlatform Include="browser" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Markdig" />
+    <PackageReference Include="Microsoft.AspNetCore.Components.Web" />
+    <InternalsVisibleTo Include="ElBruno.MAF.Swarm.Tests" />
+    <ProjectReference Include="..\ElBruno.MAF.Swarm\ElBruno.MAF.Swarm.csproj" />
+  </ItemGroup>
+</Project>

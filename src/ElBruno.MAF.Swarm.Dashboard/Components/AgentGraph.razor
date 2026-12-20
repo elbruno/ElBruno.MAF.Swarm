@@ -1,0 +1,116 @@
+@* Developer Mode communication graph. Agents keep the same left/right placement as Presentation Mode. *@
+<svg class="sd-graph" viewBox="0 0 @Width @Height" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Agent communication graph">
+    <defs>
+        <marker id="@($"{_id}-arrow")" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 10 5 0 10z" class="sd-graph__arrow" />
+        </marker>
+        <marker id="@($"{_id}-arrow-cyan")" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 10 5 0 10z" class="sd-graph__arrow sd-graph__arrow--cyan" />
+        </marker>
+    </defs>
+
+    @foreach (var node in Nodes)
+    {
+        <path class="sd-edge" d="@Path(node, false)" />
+    }
+
+    @foreach (var node in Nodes)
+    {
+        var direction = State.IsActive ? DashboardText.RouteDirection(latest, node.Agent.Name) : null;
+        if (direction is not null)
+        {
+            var toAgent = direction != "out";
+            var path = Path(node, toAgent);
+            <g @key="(latest!.Id, node.Agent.Name)" class="sd-graph__route sd-graph__route--@direction">
+                <path class="sd-edge sd-edge--active sd-edge--@direction" d="@path"
+                      marker-end="@($"url(#{_id}-{(direction == "out" ? "arrow" : "arrow-cyan")})")" />
+                @* The envelope follows the same path with CSS motion; it is replaced, not queued, by the next message. *@
+                <g class="sd-graph__envelope" style="offset-path: path('@path')">
+                    <circle r="11" />
+                    <path d="M-6 -4h12v8h-12z M-6 -4 0 1 6 -4" />
+                </g>
+            </g>
+        }
+    }
+
+    <g class="sd-graph__board @(State.IsActive && latest is not null ? "sd-graph__board--active" : "")" transform="translate(@Cx @Cy)">
+        <polygon points="@Hexagon(66)" class="sd-graph__board-shape" />
+        <g transform="translate(-14 -40) scale(1.2)" class="sd-graph__board-icon">
+            <path d="M12 3.5 20 8l-8 4.5L4 8z" /><path d="m4 12 8 4.5 8-4.5" /><path d="m4 16 8 4.5 8-4.5" />
+        </g>
+        <text y="20" class="sd-graph__board-title">Blackboard</text>
+        <text y="38" class="sd-graph__board-sub">@State.Messages.Count messages</text>
+    </g>
+
+    @foreach (var node in Nodes)
+    {
+        var selected = string.Equals(node.Agent.Name, SelectedAgent, StringComparison.OrdinalIgnoreCase);
+        <g @key="node.Agent.Name" class="sd-node sd-node--@DashboardText.Css(node.Agent.State) @(selected ? "sd-node--selected" : "")"
+           transform="translate(@node.X @node.Y)" @onclick="() => OnSelectAgent.InvokeAsync(node.Agent.Name)"
+           role="button" tabindex="0" aria-label="@($"{node.Agent.Profile.DisplayName}, {node.Agent.State}")">
+            <circle r="52" class="sd-node__halo" />
+            <circle r="46" class="sd-node__ring" />
+            <circle r="40" class="sd-node__bg" />
+            @* Transparent artwork drawn unclipped so the whole bee stays visible. *@
+            <image href="@DashboardText.Avatar(node.Agent.Profile)" x="-46" y="-50" width="92" height="92"
+                   preserveAspectRatio="xMidYMid meet" />
+            <text y="74" class="sd-node__name">@node.Agent.Profile.DisplayName</text>
+            <text y="93" class="sd-node__state">@node.Agent.State · turn @node.Agent.Turns</text>
+        </g>
+    }
+</svg>
+
+@code {
+    // A compact drawing area keeps nodes and labels large when the SVG scales to the panel.
+    private const int Width = 600;
+    private const int Cx = Width / 2;
+    private const int Top = 72;
+    private const int RowGap = 214;
+    private int Rows => Math.Max(1, (State.Agents.Length + 1) / 2);
+    private int Height => Top + (Rows - 1) * RowGap + 112;
+    private int Cy => Top + (Rows - 1) * RowGap / 2;
+    private readonly string _id = "sdg" + Guid.NewGuid().ToString("N")[..8];
+
+    [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
+    [Parameter] public string? SelectedAgent { get; set; }
+    [Parameter] public EventCallback<string> OnSelectAgent { get; set; }
+
+    private SwarmMessage? latest => DashboardText.LatestRoute(State);
+
+    private IEnumerable<Node> Nodes
+    {
+        get
+        {
+            var half = (State.Agents.Length + 1) / 2;
+            for (var index = 0; index < State.Agents.Length; index++)
+            {
+                var left = index < half;
+                var row = left ? index : index - half;
+                var rows = left ? half : State.Agents.Length - half;
+                // Shorter columns are centered against the taller one.
+                var offset = (Rows - rows) * RowGap / 2;
+                yield return new Node(State.Agents[index], left ? 82 : Width - 82, Top + offset + row * RowGap);
+            }
+        }
+    }
+
+    // A gentle curve between the agent and the side of the Blackboard hexagon.
+    private string Path(Node node, bool toAgent)
+    {
+        var side = node.X < Cx ? -1 : 1;
+        var boardX = Cx + side * 66;
+        var agentX = node.X - side * 54;
+        var middle = (boardX + agentX) / 2;
+        return toAgent
+            ? $"M{boardX} {Cy} C{middle} {Cy} {middle} {node.Y} {agentX} {node.Y}"
+            : $"M{agentX} {node.Y} C{middle} {node.Y} {middle} {Cy} {boardX} {Cy}";
+    }
+
+    private static string Hexagon(double radius) => string.Join(' ', Enumerable.Range(0, 6).Select(corner =>
+    {
+        var angle = Math.PI / 3 * corner;
+        return FormattableString.Invariant($"{radius * Math.Cos(angle):F1},{radius * Math.Sin(angle):F1}");
+    }));
+
+    private sealed record Node(SwarmAgentView Agent, int X, int Y);
+}

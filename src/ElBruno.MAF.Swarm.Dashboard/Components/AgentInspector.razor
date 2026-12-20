@@ -1,0 +1,140 @@
+@* Details for the selected agent and, when chosen, the selected Blackboard message. *@
+<section class="sd-panel sd-inspector">
+    <header class="sd-panel-header"><Icon Name="inspector" /><h2>Inspector</h2></header>
+    <div class="sd-inspector__scroll">
+        @if (agent is not null)
+        {
+            var addressed = State.Messages.Count(message => !message.Recipients.IsEmpty && message.Recipients.Contains(agent.Name, StringComparer.OrdinalIgnoreCase));
+            var broadcasts = State.Messages.Count(message => message.Recipients.IsEmpty && DashboardText.IsAddressedTo(message, agent.Name));
+            var owned = State.Tasks.Where(task => string.Equals(task.Owner, agent.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
+            <div class="sd-inspector__identity">
+                <img src="@DashboardText.Avatar(agent.Profile)" alt="" />
+                <div>
+                    <div class="sd-inspector__name">@agent.Profile.DisplayName</div>
+                    <div class="sd-inspector__role">@agent.Profile.Role</div>
+                    <span class="sd-state sd-state--@DashboardText.Css(agent.State)"><span class="sd-state__dot"></span>@agent.State</span>
+                </div>
+            </div>
+            var span = State.Activity.LastOrDefault(candidate => candidate.Agent == agent.Name);
+            var published = State.Messages.LastOrDefault(candidate => string.Equals(candidate.Sender, agent.Name, StringComparison.OrdinalIgnoreCase));
+            var received = State.Messages.LastOrDefault(candidate => DashboardText.RouteDirection(candidate, agent.Name) is "in" or "broadcast");
+            var current = owned.Where(task => task.State != SwarmTaskState.Completed).ToArray();
+            <dl class="sd-facts">
+                <dt>Agent name</dt><dd><code>@agent.Name</code></dd>
+                <dt>Last activity</dt>
+                <dd>
+                    @if (span is null)
+                    {
+                        <span class="sd-muted">No turns yet</span>
+                    }
+                    else if (span.End is { } end)
+                    {
+                        <span>Turn @span.Turn ended at @DashboardText.Relative(State, end) <span class="sd-muted">(@DashboardText.Seconds(end - span.Start))</span></span>
+                    }
+                    else
+                    {
+                        <span class="sd-text--running">Running turn @span.Turn since @DashboardText.Relative(State, span.Start)</span>
+                    }
+                </dd>
+                <dt>Turns</dt><dd>@agent.Turns</dd>
+                <dt>Messages sent</dt><dd>@agent.MessagesSent</dd>
+                <dt>Addressed to it</dt><dd>@addressed <span class="sd-muted">+ @broadcasts broadcast</span></dd>
+                <dt>Tool invocations</dt><dd>@agent.ToolCalls</dd>
+                <dt>Owned tasks</dt><dd>@current.Length current, @(owned.Length - current.Length) completed</dd>
+            </dl>
+            @foreach (var task in current)
+            {
+                <div class="sd-inspector__task">
+                    <span class="sd-task-state sd-task-state--@task.State.ToString().ToLowerInvariant()">@task.State</span>
+                    <span>@task.Content</span>
+                </div>
+            }
+            @Preview("Last published message", published)
+            @Preview("Last message addressed to it", received)            @if (agent.Error is { } error)
+            {
+                <div class="sd-inspector__error"><strong>Error</strong> @error</div>
+            }
+        }
+        else
+        {
+            <p class="sd-muted">Select an agent in the graph or a mention on the Blackboard.</p>
+        }
+
+        @if (message is not null)
+        {
+            <h3 class="sd-inspector__subtitle"><Icon Name="message" /> Selected message</h3>
+            <dl class="sd-facts">
+                <dt>Sequence</dt><dd>#@message.SequenceNumber</dd>
+                <dt>Type</dt><dd><span class="sd-type sd-type--@DashboardText.Css(message.Type)">@DashboardText.Label(message.Type)</span></dd>
+                <dt>Sender</dt><dd>@DashboardText.DisplayName(State, message.Sender)</dd>
+                <dt>Recipients</dt><dd>@(message.Recipients.IsEmpty ? "All agents (broadcast)" : string.Join(", ", message.Recipients.Select(name => "@" + name)))</dd>
+                <dt>Published</dt><dd>@DashboardText.Relative(State, message.Timestamp) <span class="sd-muted">after start</span></dd>
+                @if (message.TaskId is { } taskId)
+                {
+                    <dt>Task</dt><dd><code>@DashboardText.ShortId(taskId)</code> @DashboardText.TaskTitle(State, taskId)</dd>
+                }
+                @if (message.ReplyTo is { } replyTo)
+                {
+                    var original = State.Messages.FirstOrDefault(candidate => candidate.Id == replyTo);
+                    <dt>Reply to</dt>
+                    <dd>
+                        @if (original is not null)
+                        {
+                            <button type="button" class="sd-link-button" @onclick="() => OnSelectMessage.InvokeAsync(original.Id)">#@original.SequenceNumber @DashboardText.Label(original.Type) by @DashboardText.DisplayName(State, original.Sender)</button>
+                        }
+                        else
+                        {
+                            <code>@DashboardText.ShortId(replyTo)</code>
+                        }
+                    </dd>
+                }
+                <dt>Message ID</dt><dd><code>@message.Id</code></dd>
+            </dl>
+        }
+    </div>
+</section>
+
+@code {
+    [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
+    [Parameter] public string? SelectedAgent { get; set; }
+    [Parameter] public Guid? SelectedMessage { get; set; }
+    [Parameter] public EventCallback<Guid> OnSelectMessage { get; set; }
+
+    private readonly HashSet<Guid> _expanded = [];
+
+    // Shows a real Blackboard message; long text is clamped until expanded, and clicking the header selects the message.
+    private RenderFragment Preview(string title, SwarmMessage? message) => @<div class="sd-inspector__preview">
+        <h3 class="sd-inspector__subtitle">@title</h3>
+        @if (message is null)
+        {
+            <p class="sd-muted">None yet.</p>
+        }
+        else
+        {
+            var expanded = _expanded.Contains(message.Id);
+            var isLong = message.Content.Length > 160 || message.Content.Contains('\n');
+            <button type="button" class="sd-inspector__message-head" @onclick="() => OnSelectMessage.InvokeAsync(message.Id)">
+                <span class="sd-type sd-type--@DashboardText.Css(message.Type)">@DashboardText.Label(message.Type)</span>
+                <span>#@message.SequenceNumber</span>
+                <span class="sd-muted">@DashboardText.Relative(State, message.Timestamp)</span>
+                <span class="sd-muted">by @DashboardText.DisplayName(State, message.Sender)</span>
+            </button>
+            <div class="sd-inspector__message @(isLong && !expanded ? "sd-inspector__message--clamped" : "")">@message.Content</div>
+            @if (isLong)
+            {
+                <button type="button" class="sd-link-button" @onclick="() => Toggle(message.Id)">@(expanded ? "Show less" : "Show more")</button>
+            }
+        }
+    </div>;
+
+    private void Toggle(Guid id)
+    {
+        if (!_expanded.Remove(id))
+        {
+            _expanded.Add(id);
+        }
+    }
+
+    private SwarmAgentView? agent => State.FindAgent(SelectedAgent) ?? State.Agents.FirstOrDefault();
+    private SwarmMessage? message => SelectedMessage is { } id ? State.Messages.FirstOrDefault(candidate => candidate.Id == id) : null;
+}

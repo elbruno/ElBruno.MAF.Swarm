@@ -8,6 +8,7 @@
     <PackageReference Include="xunit.v3" />
     <ProjectReference Include="..\..\samples\01-HelloSwarm\HelloSwarm.csproj" />
     <ProjectReference Include="..\..\src\ElBruno.MAF.Swarm\ElBruno.MAF.Swarm.csproj" />
+    <ProjectReference Include="..\..\src\ElBruno.MAF.Swarm.Dashboard\ElBruno.MAF.Swarm.Dashboard.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
 </Project>

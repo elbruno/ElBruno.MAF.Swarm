@@ -8,13 +8,16 @@ Console.CancelKeyPress += (_, args) =>
     stop.Cancel();
 };
 
-var result = await ArticleSwarm.RunAsync(ShowEvent, stop.Token);
+var chatCalls = 0;
+var result = await ArticleSwarm.RunAsync(ShowEvent, stop.Token, () => Interlocked.Increment(ref chatCalls));
 
 Console.WriteLine();
 Console.WriteLine("Final output");
 Console.WriteLine(result.Output ?? "(none)");
 Console.WriteLine();
 Console.WriteLine($"Agents: {string.Join(", ", result.Agents.Select(agent => $"{agent.Name} ({agent.Turns} turns)"))}");
+Console.WriteLine($"Agent turns: {result.Agents.Sum(agent => agent.Turns)}");
+Console.WriteLine($"Chat client calls: {Volatile.Read(ref chatCalls)}");
 Console.WriteLine($"Messages exchanged: {result.Messages.Length}");
 Console.WriteLine($"Tasks completed: {result.Tasks.Count(task => task.State == SwarmTaskState.Completed)}/{result.Tasks.Length}");
 Console.WriteLine($"Elapsed: {result.Elapsed.TotalSeconds:F2}s");

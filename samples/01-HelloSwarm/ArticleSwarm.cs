@@ -8,16 +8,17 @@ namespace HelloSwarm;
 // Only the sample knows the article workflow. Each agent responds to its own messages and tool results.
 internal static class ArticleSwarm
 {
-    public static Task<SwarmResult> RunAsync(Action<SwarmEvent>? onEvent = null, CancellationToken cancellationToken = default)
+    public static Task<SwarmResult> RunAsync(Action<SwarmEvent>? onEvent = null, CancellationToken cancellationToken = default,
+        Action? onChatCall = null)
     {
         var writerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var writerWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var swarm = SwarmBuilder.Create()
-            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", Coordinate))
-            .AddAgent("researcher", ScriptedChatClient.Agent("Researcher", ResearchAsync))
-            .AddAgent("writer", ScriptedChatClient.Agent("Writer", Write))
-            .AddAgent("reviewer", ScriptedChatClient.Agent("Reviewer", Review))
+            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", Coordinate, onChatCall))
+            .AddAgent("researcher", ScriptedChatClient.Agent("Researcher", ResearchAsync, onChatCall))
+            .AddAgent("writer", ScriptedChatClient.Agent("Writer", Write, onChatCall))
+            .AddAgent("reviewer", ScriptedChatClient.Agent("Reviewer", Review, onChatCall))
             .Build();
 
         return swarm.RunAsync("Create a short technical article about building AI applications with .NET.", evt =>

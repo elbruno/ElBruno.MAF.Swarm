@@ -31,6 +31,8 @@ HelloSwarm uses scripted model responses with real Agent Framework tool invocati
 
 To use your own agents, reference `src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj`. This example accepts a configured, tool-capable `IChatClient`. You can also pass existing `ChatClientAgent` instances to the builder.
 
+The Swarm adds its `swarm_` tools through `ChatClientAgentRunOptions` on each turn. Agent Framework merges them with configured tools and preserves configured instructions; each run creates fresh agent sessions. Reserve the `swarm_` prefix for framework tools. Use a chat client that supports tool calling and let Agent Framework invoke functions, or provide equivalent invocation middleware if you opt out of its defaults. Other `AIAgent` implementations are compatible only if they honor these per-turn options and provide isolated sessions.
+
 ```csharp
 using ElBruno.MAF.Swarm;
 using Microsoft.Agents.AI;

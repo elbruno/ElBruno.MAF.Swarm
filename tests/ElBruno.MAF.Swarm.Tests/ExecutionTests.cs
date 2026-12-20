@@ -145,6 +145,57 @@ public sealed class ExecutionTests
     }
 
     [Fact]
+    public async Task MutualWaitingReturnsBlockedOrCancelledWithoutMoreCalls()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var swarm = SwarmBuilder.Create()
+            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", turn => turn.IsNewTurn
+                ? Use(Call("swarm_create_task", ("content", "First input"), ("assignee", "first")),
+                    Call("swarm_create_task", ("content", "Second input"), ("assignee", "second")))
+                : Say("Waiting")))
+            .AddAgent("first", ScriptedChatClient.Agent("First", turn => AskOnce(turn, "second")))
+            .AddAgent("second", ScriptedChatClient.Agent("Second", turn => AskOnce(turn, "first")))
+            .Build(Limits);
+
+        var blocked = await swarm.RunAsync("Mutual waiting", cancellationToken: ct);
+        var waiting = new HashSet<string>();
+        var cancelled = await swarm.RunAsync("Cancel while waiting", evt =>
+        {
+            if (evt is { Kind: SwarmEventKind.AgentStateChanged, AgentName: { } agent, AgentState: { } state })
+            {
+                if (state == SwarmAgentState.Waiting)
+                {
+                    waiting.Add(agent);
+                    if (waiting.Count == 3)
+                    {
+                        cancel.Cancel();
+                    }
+                }
+                else
+                {
+                    waiting.Remove(agent);
+                }
+            }
+        }, cancel.Token);
+
+        Assert.Equal(SwarmRunStatus.Blocked, blocked.Status);
+        Assert.Equal(SwarmRunStatus.Cancelled, cancelled.Status);
+        Assert.All(new[] { blocked, cancelled }, result =>
+        {
+            Assert.Equal(2, result.Messages.Count(message => message.Type == SwarmMessageType.Question));
+            Assert.All(result.Tasks, task => Assert.Equal(SwarmTaskState.Assigned, task.State));
+            Assert.InRange(result.Agents.Sum(agent => agent.Turns), 3, 5);
+        });
+        Assert.All(cancelled.Agents, agent => Assert.Equal(SwarmAgentState.Cancelled, agent.State));
+
+        static ChatResponse AskOnce(ScriptedTurn turn, string other) =>
+            turn.IsNewTurn && turn.Input.Messages.Any(message => message.Type == SwarmMessageType.Assignment)
+                ? Use(Publish("Question", "I need your input", other))
+                : Say("Waiting for input");
+    }
+
+    [Fact]
     public async Task CapsRunnableTurnsWithoutPolling()
     {
         var turns = 0;

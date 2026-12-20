@@ -138,6 +138,14 @@ internal sealed class Blackboard(
         }
     }
 
+    public bool IsTaskOpen(Guid taskId)
+    {
+        lock (_gate)
+        {
+            return _tasks.TryGetValue(taskId, out var task) && task.State == SwarmTaskState.Open;
+        }
+    }
+
     public static bool IsRelevantTo(SwarmMessage message, string agent) => message.Recipients.IsEmpty
         ? message.Sender != agent
         : message.Recipients.Contains(agent) &&

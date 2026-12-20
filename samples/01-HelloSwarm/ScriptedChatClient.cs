@@ -7,19 +7,22 @@ using Microsoft.Extensions.AI;
 namespace HelloSwarm;
 
 // This offline model emits function calls; the real MAF client middleware invokes the tools.
-internal sealed class ScriptedChatClient(Func<ScriptedTurn, CancellationToken, Task<ChatResponse>> respond) : IChatClient
+internal sealed class ScriptedChatClient(
+    Func<ScriptedTurn, CancellationToken, Task<ChatResponse>> respond,
+    Action? onCall = null) : IChatClient
 {
-    public static AIAgent Agent(string name, Func<ScriptedTurn, ChatResponse> respond) =>
-        Agent(name, (turn, _) => Task.FromResult(respond(turn)));
+    public static AIAgent Agent(string name, Func<ScriptedTurn, ChatResponse> respond, Action? onCall = null) =>
+        Agent(name, (turn, _) => Task.FromResult(respond(turn)), onCall);
 
-    public static AIAgent Agent(string name, Func<ScriptedTurn, CancellationToken, Task<ChatResponse>> respond) =>
-        new ChatClientAgent(new ScriptedChatClient(respond), name: name);
+    public static AIAgent Agent(string name, Func<ScriptedTurn, CancellationToken, Task<ChatResponse>> respond, Action? onCall = null) =>
+        new ChatClientAgent(new ScriptedChatClient(respond, onCall), name: name);
 
     public Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        return respond(new(messages.ToArray()), cancellationToken);
+        onCall?.Invoke();
+        return respond(new(messages.ToArray(), options), cancellationToken);
     }
 
     public IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(IEnumerable<ChatMessage> messages,
@@ -32,12 +35,13 @@ internal sealed class ScriptedChatClient(Func<ScriptedTurn, CancellationToken, T
     public void Dispose() { }
 }
 
-internal sealed class ScriptedTurn(ChatMessage[] history)
+internal sealed class ScriptedTurn(ChatMessage[] history, ChatOptions? options)
 {
     private static readonly JsonSerializerOptions JsonOptions = new() { Converters = { new JsonStringEnumConverter() } };
     private readonly int _inputIndex = Array.FindLastIndex(history, message => message.Role == ChatRole.User);
 
     public IReadOnlyList<ChatMessage> History => history;
+    public ChatOptions? Options => options;
     public bool IsNewTurn => _inputIndex == history.Length - 1;
     public TurnInput Input => JsonSerializer.Deserialize<TurnInput>(history[_inputIndex].Text, JsonOptions)
         ?? throw new InvalidOperationException("Expected Swarm input.");

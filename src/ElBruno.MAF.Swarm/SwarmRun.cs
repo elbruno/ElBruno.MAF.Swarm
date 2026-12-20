@@ -69,10 +69,26 @@ internal sealed class SwarmRun(
                 }
 
                 token.ThrowIfCancellationRequested();
-                while (_active < options.MaxConcurrency && _turns < options.MaxTurns && _ready.Count > 0)
+                while (_active < options.MaxConcurrency && _ready.Count > 0)
                 {
                     token.ThrowIfCancellationRequested();
-                    var agent = _ready.Dequeue();
+                    var agent = _ready.Peek();
+                    // Discovery notices can go stale while an agent waits for a slot.
+                    agent.Inbox.RemoveAll(message => message.Type == SwarmMessageType.TaskOpened &&
+                        message.TaskId is Guid taskId && !board.IsTaskOpen(taskId));
+                    if (agent.Inbox.Count == 0)
+                    {
+                        _ready.Dequeue();
+                        SetState(agent, SwarmAgentState.Waiting);
+                        continue;
+                    }
+
+                    if (_turns >= options.MaxTurns)
+                    {
+                        break;
+                    }
+
+                    _ready.Dequeue();
                     var messages = agent.Inbox.ToArray();
                     agent.Inbox.Clear();
                     var turn = ++agent.Turns;
@@ -186,23 +202,24 @@ internal sealed class SwarmRun(
         {
             case BoardUpdate(var message, var task):
                 _agents.TryGetValue(message.Sender, out var sender);
-                Emit(SwarmEventKind.MessagePublished, sender, message: message);
+                var senderTurn = sender?.Turns;
+                Emit(SwarmEventKind.MessagePublished, sender, turn: senderTurn, message: message);
                 if (task is not null)
                 {
                     switch (message.Type)
                     {
                         case SwarmMessageType.TaskOpened:
-                            Emit(SwarmEventKind.TaskCreated, sender, message: message, task: task);
+                            Emit(SwarmEventKind.TaskCreated, sender, turn: senderTurn, message: message, task: task);
                             break;
                         case SwarmMessageType.Assignment:
-                            Emit(SwarmEventKind.TaskCreated, sender, message: message, task: task);
-                            Emit(SwarmEventKind.TaskAssigned, sender, message: message, task: task);
+                            Emit(SwarmEventKind.TaskCreated, sender, turn: senderTurn, message: message, task: task);
+                            Emit(SwarmEventKind.TaskAssigned, sender, turn: senderTurn, message: message, task: task);
                             break;
                         case SwarmMessageType.TaskClaimed:
-                            Emit(SwarmEventKind.TaskClaimed, sender, message: message, task: task);
+                            Emit(SwarmEventKind.TaskClaimed, sender, turn: senderTurn, message: message, task: task);
                             break;
                         case SwarmMessageType.TaskCompleted:
-                            Emit(SwarmEventKind.TaskCompleted, sender, message: message, task: task);
+                            Emit(SwarmEventKind.TaskCompleted, sender, turn: senderTurn, message: message, task: task);
                             break;
                     }
                 }

@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/samples/">
     <Project Path="samples/01-HelloSwarm/HelloSwarm.csproj" />
+    <Project Path="samples/02-FoundrySwarm/FoundrySwarm.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj" />

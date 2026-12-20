@@ -1,6 +1,6 @@
 # ElBruno.MAF.Swarm
 
-ElBruno.MAF.Swarm is a lightweight .NET library for collaborative AI agents built with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). It is an early Phase 1 preview. The code can be packed locally, but the package has not been published to NuGet.
+ElBruno.MAF.Swarm is a lightweight .NET library for collaborative AI agents built with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). It is an early preview. The code can be packed locally, but the package has not been published to NuGet.
 
 ## What is a Swarm?
 
@@ -56,6 +56,29 @@ static async Task<SwarmResult> WriteArticleAsync(IChatClient client, Cancellatio
 ```
 
 Read `result.Status` before using `result.Output`. Success requires final output from the coordinator, no outstanding tasks, and no remaining runnable work. See [the architecture](docs/architecture.md) for tool behavior, limits, and event details.
+
+## Run with Microsoft Foundry
+
+HelloSwarm is the offline introduction. FoundrySwarm runs the article scenario with four real agents sharing one Microsoft Foundry model deployment. Use an existing deployment that supports the **Responses API with function calling** and an account authorized to run inference in the project. The sample connects through `Azure.AI.Projects` (`AIProjectClient` and its project-scoped Responses client) and uses only `AzureCliCredential`. It does not sign in for you.
+
+From the repository root:
+
+```powershell
+az login
+dotnet run --file .\setup.cs
+dotnet run --project .\samples\02-FoundrySwarm\FoundrySwarm.csproj
+```
+
+`setup.cs` is the single local configuration entry point for every sample. It asks for the Foundry **project endpoint**, `https://<resource>.services.ai.azure.com/api/projects/<project>`, and the deployment name shown in Foundry (not the model name, unless they match). Press Enter to keep a current value. Values are stored in .NET User Secrets under the shared id `ElBruno.MAF.Swarm-Development`; `setup.cs` does not connect to Azure.
+
+Optionally, set the same values manually:
+
+```powershell
+dotnet user-secrets set "Foundry:Endpoint" "<project-endpoint>" --id ElBruno.MAF.Swarm-Development
+dotnet user-secrets set "Foundry:Deployment" "<deployment>" --id ElBruno.MAF.Swarm-Development
+```
+
+Pass a quoted article request after `--` to override the default topic. The console reports agent turns separately from logical model calls, including tool follow-ups but not SDK HTTP retries. Token counts come from provider responses when supplied. Press Ctrl+C to stop the run.
 
 ## Roadmap
 

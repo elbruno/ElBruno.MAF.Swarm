@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <PackageId>ElBruno.MAF.Swarm</PackageId>
-    <Version>0.1.0-preview.1</Version>
+    <Version>0.1.0-preview.3</Version>
     <Authors>Bruno Capuano</Authors>
     <Description>In-process collaboration for Microsoft Agent Framework agents using a shared Blackboard.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

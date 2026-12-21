@@ -1,0 +1,8 @@
+# Release checklist
+
+1. Review `CHANGELOG.md` and the shared `<Version>` in `Directory.Build.props`. Both packages use that version. Samples and hosts are not packable.
+2. With the .NET 11 SDK and .NET/ASP.NET Core 10 and 11 runtimes installed, run `pwsh -File .\scripts\Test-Release.ps1`. Use an empty `artifacts` directory. This builds Release, runs the offline tests and HelloSwarm, inspects the assemblies and packages, and restores independent consumers from a disposable local NuGet feed.
+3. Run `dotnet format .\ElBruno.MAF.Swarm.slnx --verify-no-changes --no-restore` and `git diff --check`. Run Swarm Studio with Aspire and check the offline scenario. Do not run Foundry as part of release validation.
+4. Push to `main` and verify the CI run passes for the commit being released. Review repository visibility separately before making a public release so package metadata and Source Link are accessible to users. Verify the `release` environment and `NUGET_USER` are ready. The NuGet Trusted Publishing policy must use owner `elbruno`, repository `ElBruno.MAF.Swarm`, workflow `publish.yml`, environment `release`, and publisher `GitHubActions`.
+5. To publish, publish a GitHub Release tagged `v0.1.0` from the validated commit. Alternatively, manually run **Publish to NuGet** on that ref, providing `0.1.0` or leaving the version blank to use project configuration. Do not use both triggers for the same release. A push or a tag alone does not publish.
+6. Confirm the publish workflow uploaded its artifacts and that both exact versions and their symbols are available on NuGet.org. It uses a temporary OIDC API key and pushes the core first, then the Dashboard.

@@ -10,6 +10,7 @@ public sealed record SwarmRunOptions(string Label, IReadOnlyList<string> Values,
 /// <param name="OnEvent">Pass to <c>Swarm.RunAsync</c> so the dashboard sees genuine execution events.</param>
 /// <param name="OnModelCall">Optional: call once per logical model call when the host can measure it.</param>
 /// <param name="Option">The selected <see cref="SwarmRunOptions"/> value, if any.</param>
+/// <param name="CancellationToken">Pass to the run so it can be stopped by the host.</param>
 public sealed record SwarmRunRequest(
     Action<SwarmEvent> OnEvent,
     Action OnModelCall,

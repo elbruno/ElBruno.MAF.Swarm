@@ -1,0 +1,63 @@
+name: Publish to NuGet
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Package version (leave empty to use the project version)"
+        required: false
+        type: string
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      - name: Build, test, and validate packages
+        id: packages
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          MANUAL_VERSION: ${{ inputs.version }}
+        run: |
+          $version = if ($env:GITHUB_EVENT_NAME -eq 'release') {
+            if (-not $env:RELEASE_TAG) { throw 'Release tag is missing.' }
+            $env:RELEASE_TAG -creplace '^v', ''
+          } else {
+            $env:MANUAL_VERSION
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'release' -and -not $version) { throw 'Release version is missing.' }
+          ./scripts/Test-Release.ps1 -Version $version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nuget-packages
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg
+          if-no-files-found: error
+      - name: NuGet Trusted Publishing login
+        id: login
+        uses: NuGet/login@v1
+        with:
+          user: ${{ secrets.NUGET_USER }}
+      - name: Publish core, then Dashboard
+        shell: pwsh
+        env:
+          TEMP_NUGET_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+          PACKAGE_VERSION: ${{ steps.packages.outputs.package_version }}
+        run: |
+          foreach ($package in 'ElBruno.MAF.Swarm', 'ElBruno.MAF.Swarm.Dashboard') {
+            dotnet nuget push "artifacts/$package.$env:PACKAGE_VERSION.nupkg" --api-key $env:TEMP_NUGET_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+            if ($LASTEXITCODE) { throw "Push failed for $package." }
+          }

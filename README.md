@@ -1,12 +1,14 @@
 # ElBruno.MAF.Swarm
 
-ElBruno.MAF.Swarm is a lightweight .NET library for collaborative AI agents built with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). It is an early preview. The code can be packed locally, but the package has not been published to NuGet.
+ElBruno.MAF.Swarm is a lightweight .NET library for collaborative AI agents built with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). Version `0.1.0` is being prepared as the first public release. The packages can be built locally but are not yet published to NuGet.
 
 ## What is a Swarm?
 
 A Swarm is a group of agents that share a goal and collaborate through a public Blackboard, inspired by [Google Antigravity's Swarm pattern](https://antigravity.google/docs/swarm/). A coordinator can assign tasks directly, or agents can claim open work. Agents can ask each other questions, share findings, and wait for a response without polling a model.
 
-Phase 1 includes static registration, atomic task ownership, concurrent in-process execution, per-agent sessions, and ordered live events. The core has no dependency on a particular model provider.
+The Blackboard is an in-memory record of public messages, artifacts, and task state for one run. Agents can send messages to named recipients through it, not just through the coordinator; directed messages inform routing without hiding those messages from the host's public event stream. This is **hybrid autonomy**: coordinators can assign work explicitly, and agents can take the initiative by atomically claiming open tasks.
+
+The current implementation supports static registration, concurrent in-process execution, per-agent sessions, and ordered live events. The core does not depend on Azure, Aspire, Blazor, or any particular model provider.
 
 ```mermaid
 flowchart LR
@@ -16,6 +18,17 @@ flowchart LR
     Board -->|Messages and task changes| Runtime
     Runtime -->|Live events and result| App
 ```
+
+## Installation
+
+Both libraries target .NET 10 and .NET 11. When `0.1.0` is published, install the core or the Dashboard as needed:
+
+```shell
+dotnet add package ElBruno.MAF.Swarm --version 0.1.0
+dotnet add package ElBruno.MAF.Swarm.Dashboard --version 0.1.0
+```
+
+The Dashboard includes the core as a dependency, so a Blazor host only needs the second command. See the [Dashboard package README](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/src/ElBruno.MAF.Swarm.Dashboard/README.md) for registration and static assets. To try the packages before publication, build and test them from a local feed using the [release checklist](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/docs/releasing.md).
 
 ## Quick start
 
@@ -29,7 +42,7 @@ dotnet test --solution .\ElBruno.MAF.Swarm.slnx -c Release --no-restore
 
 HelloSwarm uses scripted model responses with real Agent Framework tool invocation. After restore it needs no API keys, external services, or internet connection. Watch the writer claim a task, wait for research, and revise an article in response to a review.
 
-To use your own agents, reference `src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj`. This example accepts a configured, tool-capable `IChatClient`. You can also pass existing `ChatClientAgent` instances to the builder.
+To use your own agents, reference the core package or `src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj` from source. Call the example below with your configured, tool-capable `IChatClient`. You can also pass existing `ChatClientAgent` instances to the builder.
 
 The Swarm adds its `swarm_` tools through `ChatClientAgentRunOptions` on each turn. Agent Framework merges them with configured tools and preserves configured instructions; each run creates fresh agent sessions. Reserve the `swarm_` prefix for framework tools. Use a chat client that supports tool calling and let Agent Framework invoke functions, or provide equivalent invocation middleware if you opt out of its defaults. Other `AIAgent` implementations are compatible only if they honor these per-turn options and provide isolated sessions.
 
@@ -55,7 +68,7 @@ static async Task<SwarmResult> WriteArticleAsync(IChatClient client, Cancellatio
 }
 ```
 
-Read `result.Status` before using `result.Output`. Success requires final output from the coordinator, no outstanding tasks, and no remaining runnable work. See [the architecture](docs/architecture.md) for tool behavior, limits, and event details.
+Read `result.Status` before using `result.Output`. Success requires final output from the coordinator, no outstanding tasks, and no remaining runnable work. See [the architecture](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/docs/architecture.md) for tool behavior, limits, and event details.
 
 ## Run with Microsoft Foundry
 
@@ -128,7 +141,11 @@ builder.Services.AddSwarmDashboard();
 
 A `SwarmStudioScenario` provides the objective, agent profiles (display name, role, and optional avatar URL), and a delegate that runs the Swarm and forwards its events. Agents without an avatar use `SwarmDashboardImages.DefaultBee`. See `samples/03-SwarmStudio/SwarmStudio.Web/HelloSwarmScenario.cs`.
 
-Current limitations: the objective is fixed by the scenario, there is no pause or step-through, runs are kept per browser session only, and model calls are counted for the whole run rather than per agent.
+## Current limitations
+
+Agents are registered before a run. Execution is bounded to one process, with no distributed scheduling, durable Blackboard, or run replay. In Swarm Studio, the scenario fixes the objective, runs are scoped to a browser circuit, model calls are counted for the whole run, and there is no pause or step-through.
+
+Swarm Studio ships an offline simulation. The separate FoundrySwarm console sample runs live inference only when explicitly configured and started.
 
 ## Related Blog Posts
 

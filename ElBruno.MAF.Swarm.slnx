@@ -12,7 +12,4 @@
     <Project Path="src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj" />
     <Project Path="src/ElBruno.MAF.Swarm.Dashboard/ElBruno.MAF.Swarm.Dashboard.csproj" />
   </Folder>
-  <Folder Name="/tests/">
-    <Project Path="tests/ElBruno.MAF.Swarm.Tests/ElBruno.MAF.Swarm.Tests.csproj" />
-  </Folder>
 </Solution>

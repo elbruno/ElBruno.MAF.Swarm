@@ -1,6 +1,6 @@
 # ElBruno.MAF.Swarm
 
-ElBruno.MAF.Swarm is a lightweight .NET library for collaborative AI agents built with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). Version `0.1.0` is being prepared as the first public release. The packages can be built locally but are not yet published to NuGet.
+ElBruno.MAF.Swarm is a lightweight .NET library for collaborative AI agents built with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). [Version 0.1.0](https://github.com/elbruno/ElBruno.MAF.Swarm/releases/tag/v0.1.0) is available on NuGet.
 
 ## What is a Swarm?
 
@@ -21,23 +21,22 @@ flowchart LR
 
 ## Installation
 
-Both libraries target .NET 10 and .NET 11. When `0.1.0` is published, install the core or the Dashboard as needed:
+Install [the core](https://www.nuget.org/packages/ElBruno.MAF.Swarm/0.1.0) or [the Blazor Dashboard](https://www.nuget.org/packages/ElBruno.MAF.Swarm.Dashboard/0.1.0) in your project. Both packages target .NET 10 and .NET 11:
 
 ```shell
 dotnet add package ElBruno.MAF.Swarm --version 0.1.0
 dotnet add package ElBruno.MAF.Swarm.Dashboard --version 0.1.0
 ```
 
-The Dashboard includes the core as a dependency, so a Blazor host only needs the second command. See the [Dashboard package README](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/src/ElBruno.MAF.Swarm.Dashboard/README.md) for registration and static assets. To try the packages before publication, build and test them from a local feed using the [release checklist](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/docs/releasing.md).
+The Dashboard includes the core as a dependency, so a Blazor host only needs the second command. See the [Dashboard package README](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/src/ElBruno.MAF.Swarm.Dashboard/README.md) for registration and static assets.
 
 ## Quick start
 
-Use the .NET 11 SDK. From the repository root, run the sample and tests:
+The samples target .NET 11. With the .NET 11 SDK, run [HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) from the repository root:
 
 ```powershell
 dotnet restore .\ElBruno.MAF.Swarm.slnx
 dotnet run --project .\samples\01-HelloSwarm\HelloSwarm.csproj -c Release --no-restore
-dotnet test --solution .\ElBruno.MAF.Swarm.slnx -c Release --no-restore
 ```
 
 HelloSwarm uses scripted model responses with real Agent Framework tool invocation. After restore it needs no API keys, external services, or internet connection. Watch the writer claim a task, wait for research, and revise an article in response to a review.
@@ -72,7 +71,7 @@ Read `result.Status` before using `result.Output`. Success requires final output
 
 ## Run with Microsoft Foundry
 
-HelloSwarm is the offline introduction. FoundrySwarm runs the article scenario with four real agents sharing one Microsoft Foundry model deployment. Use an existing deployment that supports the **Responses API with function calling** and an account authorized to run inference in the project. The sample connects through `Azure.AI.Projects` (`AIProjectClient` and its project-scoped Responses client) and uses only `AzureCliCredential`. It does not sign in for you.
+HelloSwarm is the offline introduction. [FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) runs the article scenario with four real agents sharing one Microsoft Foundry model deployment. Use an existing deployment that supports the **Responses API with function calling** and an account authorized to run inference in the project. The sample connects through `Azure.AI.Projects` (`AIProjectClient` and its project-scoped Responses client) and uses only `AzureCliCredential`. It does not sign in for you.
 
 From the repository root:
 
@@ -109,7 +108,7 @@ The samples write UTF-8. If redirected output (for example `| Tee-Object`) shows
 
 ## Swarm Studio
 
-Swarm Studio is a Blazor dashboard, launched with Aspire, that visualizes a real Swarm run as it happens. The sample runs the same scripted HelloSwarm scenario offline, so it needs no AI service or credentials.
+[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) is a Blazor dashboard, launched with Aspire, that visualizes a real Swarm run as it happens. The sample runs the same scripted HelloSwarm scenario offline, so it needs no AI service or credentials.
 
 Requirements: the .NET 11 SDK, the [Aspire CLI](https://aspire.dev/get-started/install-cli/), and a trusted development certificate (`dotnet dev-certs https --trust`). From the repository root:
 
@@ -151,9 +150,9 @@ Swarm Studio ships an offline simulation. The separate FoundrySwarm console samp
 
 - [.NET – Fixing Missing Required Parameter Model with Microsoft Foundry and Microsoft.Extensions.AI](https://brunocapuano.wordpress.com/2026/12/19/dotnet-fixing-missing-required-parameter-model-with-microsoft-foundry-and-microsoft-extensions-ai/)
 
-## Roadmap
+## Developer resources
 
-Future work may add broader agent integration, dynamic participation, human intervention, live model scenarios in Swarm Studio, replay, and OpenTelemetry. None is required to use the core library, which stays independent of Aspire, ASP.NET Core, and Blazor.
+See the [contributor guide](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/CONTRIBUTING.md) to build from source and check local packages.
 
 References: [Agent Framework agent runs](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/running-agents), [workflow orchestrations](https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/), and [Microsoft.Extensions.AI](https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai).
 

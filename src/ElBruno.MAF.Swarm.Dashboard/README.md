@@ -4,7 +4,7 @@ A reusable Blazor Razor Class Library that visualizes public `SwarmEvent` values
 
 ## Installation
 
-The `0.1.0` release is being prepared. Once it is published, install it in a Blazor Web App with interactive server rendering:
+Install [ElBruno.MAF.Swarm.Dashboard 0.1.0](https://www.nuget.org/packages/ElBruno.MAF.Swarm.Dashboard/0.1.0) in a Blazor Web App with interactive server rendering:
 
 ```shell
 dotnet add package ElBruno.MAF.Swarm.Dashboard --version 0.1.0

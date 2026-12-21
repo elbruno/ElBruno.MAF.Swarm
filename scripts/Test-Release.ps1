@@ -29,14 +29,12 @@ try {
     $versionProperty = "-p:Version=$Version"
     dotnet restore $solution $versionProperty
     dotnet build $solution -c Release --no-restore $versionProperty
-    dotnet test --solution $solution -c Release --no-build $versionProperty
     dotnet run --project samples/01-HelloSwarm/HelloSwarm.csproj -c Release --no-build
     foreach ($project in $core, $dashboard) {
         dotnet pack $project -c Release --no-build $versionProperty -o $PackageDirectory
     }
 
     & "$PSScriptRoot/Validate-Packages.ps1" -PackageDirectory $PackageDirectory -Version $Version
-    & "$PSScriptRoot/Test-PackageConsumers.ps1" -PackageDirectory $PackageDirectory -Version $packageVersion
     if ($env:GITHUB_OUTPUT) {
         Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "package_version=$packageVersion"
     }

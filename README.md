@@ -188,6 +188,7 @@ Swarm Studio ships an offline simulation. The separate FoundrySwarm console samp
 
 ## Related Blog Posts
 
+- [🐝 What Happens When AI Agents Start Talking to Each Other?](https://brunocapuano.wordpress.com/2026/12/21/ai-agent-swarm-dotnet-microsoft-agent-framework/)
 - [#DotNet – Fixing "Missing required parameter: model" with Microsoft Foundry and Microsoft.Extensions.AI](https://brunocapuano.wordpress.com/2026/12/19/dotnet-fixing-missing-required-parameter-model-with-microsoft-foundry-and-microsoft-extensions-ai/)
 
 ## Developer resources

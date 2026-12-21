@@ -1,14 +1,32 @@
 # ElBruno.MAF.Swarm
 
-ElBruno.MAF.Swarm is a lightweight .NET library for collaborative AI agents built with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). [Version 0.1.0](https://github.com/elbruno/ElBruno.MAF.Swarm/releases/tag/v0.1.0) is available on NuGet.
+[![CI Build](https://github.com/elbruno/ElBruno.MAF.Swarm/actions/workflows/ci.yml/badge.svg)](https://github.com/elbruno/ElBruno.MAF.Swarm/actions/workflows/ci.yml)
+[![Core on NuGet](https://img.shields.io/nuget/v/ElBruno.MAF.Swarm.svg?label=Core)](https://www.nuget.org/packages/ElBruno.MAF.Swarm)
+[![Dashboard on NuGet](https://img.shields.io/nuget/v/ElBruno.MAF.Swarm.Dashboard.svg?label=Dashboard)](https://www.nuget.org/packages/ElBruno.MAF.Swarm.Dashboard)
+[![Downloads](https://img.shields.io/nuget/dt/ElBruno.MAF.Swarm.svg?label=Downloads&color=blue)](https://www.nuget.org/packages/ElBruno.MAF.Swarm)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/LICENSE)
+
+Build a team of AI agents in C# with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). Agents share a Blackboard where they can claim work, ask each other questions and review drafts. [Version 0.1.0](https://github.com/elbruno/ElBruno.MAF.Swarm/releases/tag/v0.1.0) is available on NuGet.
+
+![Swarm Studio Presentation Mode: four bee agents (Coordinator, Researcher, Writer and Reviewer) exchange messages on a shared Live Blackboard while they research, write and review a .NET article.](https://raw.githubusercontent.com/elbruno/ElBruno.MAF.Swarm/main/docs/images/swarm-studio.gif)
+
+**Watch the Writer and Reviewer.** The Reviewer asks for a concrete example. The Writer revises the draft and sends it back through the Blackboard. Agents talk to each other directly; the Coordinator can follow the exchange without forwarding either message.
+
+The animation is a scripted offline simulation running on the actual Swarm runtime: real Agent Framework agents and tools, with scripted model responses instead of live inference.
+
+[Swarm Studio](#swarm-studio) · [Samples](#samples) · [Quick start](#quick-start) · [Microsoft Foundry](#run-with-microsoft-foundry) · [Limitations](#current-limitations)
 
 ## What is a Swarm?
 
-A Swarm is a group of agents that share a goal and collaborate through a public Blackboard, inspired by [Google Antigravity's Swarm pattern](https://antigravity.google/docs/swarm/). A coordinator can assign tasks directly, or agents can claim open work. Agents can ask each other questions, share findings, and wait for a response without polling a model.
+A **Swarm** is a group of agents working toward a shared goal, inspired by [Google Antigravity's Swarm pattern](https://antigravity.google/docs/swarm/). Each run has its own in-memory **Blackboard**: a shared record of public messages, artifacts and task state that every agent can read.
 
-The Blackboard is an in-memory record of public messages, artifacts, and task state for one run. Agents can send messages to named recipients through it, not just through the coordinator; directed messages inform routing without hiding those messages from the host's public event stream. This is **hybrid autonomy**: coordinators can assign work explicitly, and agents can take the initiative by atomically claiming open tasks.
+- **Hybrid autonomy.** A coordinator can assign a task to a specific agent or leave it open for anyone to claim.
+- **Direct communication.** Agents address messages to each other through the Blackboard. The coordinator does not need to relay them, and messages stay visible on the shared board.
+- **Event-driven activation.** Addressing a message to an agent tells the scheduler who may need a turn. Waiting agents make no model calls.
+- **Atomic task ownership.** When several agents try to claim the same task, only one succeeds, and only the owner can complete it.
+- **Provider-independent.** The core does not depend on Azure, Aspire, Blazor, or any particular model provider. Agents can use any tool-capable `IChatClient` through Agent Framework's `ChatClientAgent`.
 
-The current implementation supports static registration, concurrent in-process execution, per-agent sessions, and ordered live events. The core does not depend on Azure, Aspire, Blazor, or any particular model provider.
+The current implementation supports static registration, concurrent in-process execution, per-agent sessions, and ordered live events.
 
 ```mermaid
 flowchart LR
@@ -18,6 +36,14 @@ flowchart LR
     Board -->|Messages and task changes| Runtime
     Runtime -->|Live events and result| App
 ```
+
+## Samples
+
+| Sample | What it shows | Azure credentials |
+| --- | --- | --- |
+| [01-HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) | Offline console collaboration through the Blackboard. Scripted model responses, no model provider required. | Not required |
+| [02-FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) | Four agents running live on Microsoft Foundry with `AzureCliCredential`, real model usage and per-agent telemetry. | Required |
+| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | Blazor visualization of the scripted HelloSwarm scenario, launched with Aspire. | Not required |
 
 ## Installation
 
@@ -108,7 +134,21 @@ The samples write UTF-8. If redirected output (for example `| Tee-Object`) shows
 
 ## Swarm Studio
 
-[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) is a Blazor dashboard, launched with Aspire, that visualizes a real Swarm run as it happens. The sample runs the same scripted HelloSwarm scenario offline, so it needs no AI service or credentials.
+[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) visualizes a real Swarm run as it happens. It is built from the reusable Blazor components in the `ElBruno.MAF.Swarm.Dashboard` package, and the sample launches it with Aspire. The sample runs the same scripted HelloSwarm scenario offline, so it needs no AI service or credentials. Swarm Studio does not run live model inference in this release.
+
+### Presentation Mode
+
+Presentation Mode places the bee agents around a large Live Blackboard. Active agents are highlighted, the latest message route is animated between sender and recipient, and every message shows its mentions, kind and linked task. It is designed for talks, educational demos and videos.
+
+![Swarm Studio Presentation Mode during a run: the Coordinator, Researcher and Writer are running while the Reviewer waits, animated routes connect agents to the Live Blackboard, and the board shows task, question, finding and completion messages with agent mentions.](https://raw.githubusercontent.com/elbruno/ElBruno.MAF.Swarm/main/docs/images/swarm-studio-presentation.png)
+
+### Developer Mode
+
+Developer Mode shows the agent graph around a central Blackboard, the live messages, tasks with their owners, an inspector for the selected agent or message, a per-agent execution activity timeline, and run telemetry.
+
+![Swarm Studio Developer Mode during a run: the agent graph with the Writer sending an artifact to the Reviewer through the central Blackboard, live Blackboard messages, a task list with owners, the Inspector showing the Writer's details, the execution activity timeline and the telemetry bar.](https://raw.githubusercontent.com/elbruno/ElBruno.MAF.Swarm/main/docs/images/swarm-studio-developer.png)
+
+### Run Swarm Studio
 
 Requirements: the .NET 11 SDK, the [Aspire CLI](https://aspire.dev/get-started/install-cli/), and a trusted development certificate (`dotnet dev-certs https --trust`). From the repository root:
 
@@ -118,14 +158,14 @@ aspire run
 
 Open the `swarmstudio` endpoint from the Aspire dashboard and press **Run**.
 
-- **Presentation** mode places the bee agents around a large Live Blackboard, highlights active agents, and draws the latest message route. It is designed for talks and live demos.
-- **Developer** mode shows the agent graph, Blackboard, an inspector for the selected agent or message, tasks with owners, and a per-agent execution activity strip.
 - Switching modes keeps the current run. **Stop** cancels the run and keeps what happened; **Reset** clears it.
 - **Speed** sets the simulated model delay per call: Fast (250 ms), Normal (1200 ms), or Slow (2500 ms). The delay lives in the sample's scripted chat client, not in the core.
 - Long document-like messages, such as the article drafts, appear as compact previews with **View**, **Expand**, and **Copy**. The final output and documents open in a dialog with a formatted **Preview** and the original **Markdown**.
 - Keyboard shortcuts: **F** toggles browser full screen (also available as the **Full screen** button) and **D** switches between Presentation and Developer mode. Shortcuts are ignored while typing in a field.
 
 Everything shown comes from `SwarmEvent` values emitted by the core. Telemetry reports agents, turns, messages, tasks, tool calls, and simulated model calls; tokens show N/A because scripted clients report no usage.
+
+### Use the Dashboard in your app
 
 The dashboard is the reusable Razor Class Library `ElBruno.MAF.Swarm.Dashboard`. A host registers it, links its stylesheet, and describes a scenario:
 
@@ -138,7 +178,7 @@ builder.Services.AddSwarmDashboard();
 <SwarmStudioDashboard Scenario="MyScenario.Definition" />
 ```
 
-A `SwarmStudioScenario` provides the objective, agent profiles (display name, role, and optional avatar URL), and a delegate that runs the Swarm and forwards its events. Agents without an avatar use `SwarmDashboardImages.DefaultBee`. See `samples/03-SwarmStudio/SwarmStudio.Web/HelloSwarmScenario.cs`.
+A `SwarmStudioScenario` provides the objective, agent profiles (display name, role, and optional avatar URL), and a delegate that runs the Swarm and forwards its events. Agents without an avatar use `SwarmDashboardImages.DefaultBee`. See [`HelloSwarmScenario.cs`](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/samples/03-SwarmStudio/SwarmStudio.Web/HelloSwarmScenario.cs).
 
 ## Current limitations
 
@@ -148,7 +188,7 @@ Swarm Studio ships an offline simulation. The separate FoundrySwarm console samp
 
 ## Related Blog Posts
 
-- [.NET – Fixing Missing Required Parameter Model with Microsoft Foundry and Microsoft.Extensions.AI](https://brunocapuano.wordpress.com/2026/12/19/dotnet-fixing-missing-required-parameter-model-with-microsoft-foundry-and-microsoft-extensions-ai/)
+- [#DotNet – Fixing "Missing required parameter: model" with Microsoft Foundry and Microsoft.Extensions.AI](https://brunocapuano.wordpress.com/2026/12/19/dotnet-fixing-missing-required-parameter-model-with-microsoft-foundry-and-microsoft-extensions-ai/)
 
 ## Developer resources
 
@@ -156,4 +196,4 @@ See the [contributor guide](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/ma
 
 References: [Agent Framework agent runs](https://learn.microsoft.com/en-us/agent-framework/concepts/agents/running-agents), [workflow orchestrations](https://learn.microsoft.com/en-us/agent-framework/workflows/orchestrations/), and [Microsoft.Extensions.AI](https://learn.microsoft.com/en-us/dotnet/ai/microsoft-extensions-ai).
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/LICENSE).

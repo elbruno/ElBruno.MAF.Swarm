@@ -132,6 +132,8 @@
     if (playing) {
       if (currentStep === steps.length - 1) setPlaying(false);
       else timer = window.setTimeout(advance, reducedMotion.matches ? 2400 : 1850);
+    } else {
+      setPlaying(false);
     }
   };
   const pause = () => {

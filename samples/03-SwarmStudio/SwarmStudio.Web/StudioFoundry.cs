@@ -34,7 +34,11 @@ internal static class StudioFoundry
             {
                 var meter = meters[name] = new FoundryChatClient(model, name, verbose: false, report: usage =>
                     request.ReportModelMetrics?.Invoke(name, new(usage.Calls, usage.Input, usage.Output, usage.Total,
-                        usage.Duration, usage.UsageIncomplete, usage.Failure)));
+                        usage.Duration, usage.UsageIncomplete, usage.Failure)
+                    {
+                        CachedInputTokens = usage.CachedInput,
+                        CachedInputIncomplete = usage.CachedInputIncomplete
+                    }));
                 var client = StudioObservability.InstrumentClient(meter, enableSensitiveData);
                 telemetry.Add(client);
                 return client;

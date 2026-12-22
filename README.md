@@ -109,7 +109,7 @@ dotnet run --file .\setup.cs
 dotnet run --project .\samples\02-FoundrySwarm\FoundrySwarm.csproj
 ```
 
-`setup.cs` is the single local configuration entry point for every sample. It asks for the Foundry **project endpoint**, `https://<resource>.services.ai.azure.com/api/projects/<project>`, and the deployment name shown in Foundry (not the model name, unless they match). Press Enter to keep a current value. Values are stored in .NET User Secrets under the shared id `ElBruno.MAF.Swarm-Development`; `setup.cs` does not connect to Azure.
+`setup.cs` is the single local configuration entry point for every sample. It asks for the Foundry **project endpoint**, `https://<resource>.services.ai.azure.com/api/projects/<project>`, and the deployment name shown in Foundry (not the model name, unless they match). Press Enter to keep a current value. Values are stored in .NET User Secrets under the shared id `ElBruno.MAF.Swarm-Development`; `setup.cs` does not connect to Azure. It also offers an optional, Development-only **Observability** switch that lets Swarm Studio export prompts and responses to Aspire; it is disabled unless you answer Y (see [Swarm Studio traces](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#capture-prompts-and-responses-development-only)).
 
 Optionally, set the same values manually:
 
@@ -168,8 +168,9 @@ Open the `swarmstudio` endpoint from the Aspire dashboard, choose a template, an
 - **Speed** sets the simulated model delay per call: Fast (250 ms), Normal (1200 ms), or Slow (2500 ms). The delay lives in the sample's scripted chat client, not in the core.
 - Long document-like messages, such as the article drafts, appear as compact previews with **View**, **Expand**, and **Copy**. The final output and documents open in a dialog with a formatted **Preview** and the original **Markdown**.
 - Keyboard shortcuts: **F** toggles browser full screen (also available as the **Full screen** button) and **D** switches between Presentation and Developer mode. Shortcuts are ignored while typing in a field.
+- The toolbar theme buttons switch between **Light**, **Dark** and **System** without interrupting a run. The sample starts in Light and remembers your choice in the browser.
 
-The Dashboard combines Core events with host-reported model metrics. Simulation labels scripted calls and shows tokens as N/A. Live telemetry reports logical calls and available provider-reported input, output and total tokens. The Developer Inspector breaks usage and model-call time down by agent. The live Researcher uses the model's existing knowledge; it does not browse the web.
+The Dashboard combines Core events with host-reported model metrics. Simulation labels scripted calls and shows tokens as N/A. Live telemetry reports logical calls and available provider-reported input, output, total and cached input tokens, including the cached share of input when the provider reports it (not a cost saving). The Developer Inspector breaks usage and model-call time down by agent. The live Researcher uses the model's existing knowledge; it does not browse the web.
 
 ### Use the Dashboard in your app
 

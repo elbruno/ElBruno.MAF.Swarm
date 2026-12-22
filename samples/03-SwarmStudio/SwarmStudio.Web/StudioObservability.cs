@@ -8,6 +8,9 @@ using OpenTelemetry.Trace;
 
 namespace SwarmStudio.Web;
 
+/// <summary>The effective telemetry settings applied at startup.</summary>
+internal sealed record StudioTelemetry(bool SensitiveData);
+
 internal static class StudioObservability
 {
     internal const string SwarmSource = "ElBruno.MAF.Swarm";

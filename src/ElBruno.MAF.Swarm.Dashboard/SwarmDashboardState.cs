@@ -51,9 +51,16 @@ public sealed record SwarmDashboardState
     internal SwarmModelMetrics AggregateModelMetrics()
     {
         var metrics = Agents.Select(agent => agent.ModelMetrics).OfType<SwarmModelMetrics>().ToArray();
+        var cached = Sum(metrics.Select(item => item.CachedInputTokens));
         return new(metrics.Sum(item => item.Calls),
             Sum(metrics.Select(item => item.InputTokens)), Sum(metrics.Select(item => item.OutputTokens)),
-            Sum(metrics.Select(item => item.TotalTokens)), TimeSpan.Zero, metrics.Any(item => item.UsageIncomplete));
+            Sum(metrics.Select(item => item.TotalTokens)), TimeSpan.Zero, metrics.Any(item => item.UsageIncomplete))
+        {
+            CachedInputTokens = cached,
+            // Agents that reported input but no cached count make the aggregate cached value partial.
+            CachedInputIncomplete = cached is not null && metrics.Any(item =>
+                item.CachedInputIncomplete || item is { InputTokens: not null, CachedInputTokens: null })
+        };
     }
 
     private static long? Sum(IEnumerable<long?> values)

@@ -9,8 +9,10 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 // One SwarmStudioSession per Blazor circuit, so each browser session has its own run.
 builder.Services.AddSwarmDashboard();
-builder.Services.AddSingleton(StudioFoundry.Configure(builder.Configuration,
-    StudioObservability.EnableSensitiveData(builder.Environment, builder.Configuration)));
+// Read once: instrumentation and the Studio indicator must agree until the app restarts.
+var telemetry = new StudioTelemetry(StudioObservability.EnableSensitiveData(builder.Environment, builder.Configuration));
+builder.Services.AddSingleton(telemetry);
+builder.Services.AddSingleton(StudioFoundry.Configure(builder.Configuration, telemetry.SensitiveData));
 
 var app = builder.Build();
 

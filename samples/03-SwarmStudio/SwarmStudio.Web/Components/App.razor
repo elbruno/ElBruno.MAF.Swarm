@@ -4,6 +4,8 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    @* Applies the stored dashboard theme before Blazor renders, avoiding a flash of the default theme. *@
+    <script>try { const t = localStorage.getItem("elbruno.maf.swarm.dashboard.theme"); if (["light", "dark", "system"].includes(t)) document.documentElement.dataset.sdTheme = t; } catch { }</script>
     <BasePath />
     <ResourcePreloader />
     <link rel="icon" type="image/png" href="@Assets[SwarmDashboardImages.Logo]" />

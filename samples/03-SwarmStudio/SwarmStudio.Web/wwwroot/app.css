@@ -2,8 +2,13 @@
 html, body {
     margin: 0;
     min-height: 100%;
-    background: #10111A;
+    background: light-dark(#F5F7FB, #10111A);
 }
+
+/* The page follows the dashboard theme; Light is the sample default until a choice is stored. */
+html { color-scheme: light; }
+html[data-sd-theme="dark"] { color-scheme: dark; }
+html[data-sd-theme="system"] { color-scheme: light dark; }
 
 .blazor-error-boundary {
     background: #7F1D1D;

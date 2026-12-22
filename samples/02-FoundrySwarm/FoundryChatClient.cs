@@ -7,7 +7,7 @@ using Microsoft.Extensions.AI;
 namespace FoundrySwarm;
 
 internal sealed record AgentUsage(int Calls, long? Input, long? Output, long? Total, TimeSpan Duration, string? Failure,
-    bool UsageIncomplete);
+    bool UsageIncomplete, long? CachedInput = null, bool CachedInputIncomplete = false);
 
 // One metering client per agent. It sits inside that agent's function-invocation loop, so tool follow-up
 // requests are counted. The shared underlying model client is owned and disposed by Program.
@@ -19,6 +19,10 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
     private TimeSpan _duration;
     private int _calls;
     private int _withCompleteUsage;
+    // Provider-reported cached input is part of input. It is summed only for calls that reported both values.
+    private long? _cachedInput;
+    private int _withInput;
+    private int _withCachedInput;
     private string? _lastFailure;
     private TaskCompletionSource? _inFlight;
     private bool _closed;
@@ -61,6 +65,17 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
                     if (usage is { InputTokenCount: not null, OutputTokenCount: not null, TotalTokenCount: not null })
                     {
                         _withCompleteUsage++;
+                    }
+
+                    if (usage.InputTokenCount is { } input)
+                    {
+                        _withInput++;
+                        // A cached count larger than the input is inconsistent; treat it as not reported.
+                        if (usage.CachedInputTokenCount is { } cached && cached >= 0 && cached <= input)
+                        {
+                            _cachedInput = _cachedInput.GetValueOrDefault() + cached;
+                            _withCachedInput++;
+                        }
                     }
                 }
             }
@@ -110,7 +125,8 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
         lock (_gate)
         {
             return new(_calls, _usage.InputTokenCount, _usage.OutputTokenCount, _usage.TotalTokenCount,
-                _duration, _lastFailure, _withCompleteUsage < _calls);
+                _duration, _lastFailure, _withCompleteUsage < _calls, _cachedInput,
+                _cachedInput is not null && _withCachedInput < _withInput);
         }
     }
 

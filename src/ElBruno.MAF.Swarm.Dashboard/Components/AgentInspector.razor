@@ -46,10 +46,21 @@
                     var model = agent.ModelMetrics;
                     <dt>Provider</dt><dd>@provider @State.Deployment</dd>
                     <dt>Model calls</dt><dd>@(model?.Calls ?? 0)</dd>
-                    <dt>Tokens (in/out/total)</dt><dd>@(model is null ? "N/A" : DashboardText.Tokens(model))</dd>
                     <dt title="Cumulative call time can overlap across agents">Model time</dt><dd>@DashboardText.Seconds(model?.ModelTime ?? TimeSpan.Zero)</dd>
                 }
             </dl>
+            @if (State.ProviderName is not null)
+            {
+                <h3 class="sd-inspector__subtitle"><Icon Name="chip" /> Token usage</h3>
+                @if (agent.ModelMetrics is { } metrics)
+                {
+                    <TokenUsage Metrics="metrics" Share="TokenBreakdown.Share(metrics.TotalTokens, State.AggregateModelMetrics().TotalTokens)" />
+                }
+                else
+                {
+                    <p class="sd-muted sd-inspector__none">No model calls yet.</p>
+                }
+            }
             @foreach (var task in current)
             {
                 <div class="sd-inspector__task">

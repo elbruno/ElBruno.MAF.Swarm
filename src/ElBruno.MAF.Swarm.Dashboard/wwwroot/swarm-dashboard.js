@@ -105,3 +105,28 @@ export function detachShortcuts() {
     detach?.();
     detach = null;
 }
+
+// The theme choice is a browser preference. The html attribute lets a host head script apply it before Blazor renders.
+const themeKey = "elbruno.maf.swarm.dashboard.theme";
+const themes = ["light", "dark", "system"];
+
+export function loadTheme() {
+    try {
+        const theme = localStorage.getItem(themeKey);
+        return themes.includes(theme) ? theme : null;
+    } catch {
+        return null;
+    }
+}
+
+export function saveTheme(theme) {
+    if (!themes.includes(theme)) {
+        return;
+    }
+
+    document.documentElement.dataset.sdTheme = theme;
+    try {
+        localStorage.setItem(themeKey, theme);
+    } catch {
+    }
+}

@@ -113,21 +113,65 @@ foreach (var setting in settings)
     }
 }
 
+// Optional Development-only observability switch, stored as canonical true/false.
+const string SensitiveKey = "Observability:EnableSensitiveData";
+current.TryGetValue(SensitiveKey, out var storedSensitive);
+var sensitiveEnabled = bool.TryParse(storedSensitive, out var parsedSensitive) && parsedSensitive;
+Console.WriteLine();
+Console.WriteLine("Observability");
+Console.WriteLine();
+Console.WriteLine("Capture GenAI prompts and responses in Aspire (Development only)");
+Console.WriteLine("Sensitive telemetry may include prompts, instructions, model responses and tool arguments.");
+Console.WriteLine("Use only with trusted local development data and telemetry destinations.");
+Console.WriteLine($"Current value: {(sensitiveEnabled ? "Enabled" : "Disabled")}");
+while (true)
+{
+    Console.Write("New value (Y/N, Enter to keep): ");
+    var input = Console.ReadLine();
+    if (input is null)
+    {
+        Console.WriteLine();
+        Console.WriteLine("Input closed. No changes were saved.");
+        return 1;
+    }
+
+    bool? choice = input.Trim().ToLowerInvariant() switch
+    {
+        "" => sensitiveEnabled,
+        "y" or "yes" or "true" or "1" => true,
+        "n" or "no" or "false" or "0" => false,
+        _ => null
+    };
+    if (choice is null)
+    {
+        Console.WriteLine("Enter Y, Yes, True or 1 to enable; N, No, False or 0 to disable; or press Enter to keep the current value.");
+        continue;
+    }
+
+    var canonical = choice.Value ? "true" : "false";
+    if (input.Trim().Length > 0 && canonical != storedSensitive && (choice.Value || storedSensitive is not null))
+    {
+        newValues[SensitiveKey] = canonical;
+    }
+
+    break;
+}
+
 Console.WriteLine();
 Console.WriteLine("Updating configuration...");
 Console.WriteLine();
 try
 {
-    foreach (var setting in settings)
+    foreach (var key in settings.Select(setting => setting.Key).Append(SensitiveKey))
     {
-        if (newValues.TryGetValue(setting.Key, out var value))
+        if (newValues.TryGetValue(key, out var value))
         {
-            RunUserSecrets("set", setting.Key, value, "--id", SecretsId);
-            Console.WriteLine($"[UPDATED] {setting.Key}");
+            RunUserSecrets("set", key, value, "--id", SecretsId);
+            Console.WriteLine($"[UPDATED] {key}");
         }
         else
         {
-            Console.WriteLine($"[UNCHANGED] {setting.Key}");
+            Console.WriteLine($"[UNCHANGED] {key}");
         }
     }
 }
@@ -139,6 +183,11 @@ catch (InvalidOperationException error)
 
 Console.WriteLine();
 Console.WriteLine("Configuration completed successfully.");
+if (newValues.ContainsKey(SensitiveKey))
+{
+    Console.WriteLine("Restart Swarm Studio for the observability change to take effect.");
+}
+
 return 0;
 
 // Matches the FoundrySwarm check: an absolute HTTPS URI ending in /api/projects/<project>.

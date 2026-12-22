@@ -1,0 +1,41 @@
+@* Provider-reported token usage. Cached input is part of input; values the provider did not report stay N/A. *@
+@{
+    var usage = TokenBreakdown.From(Metrics);
+}
+<div class="sd-tokens">
+    <dl class="sd-facts">
+        <dt>Input tokens</dt><dd>@Count(usage.Input)@Partial(usage.UsagePartial && usage.Input is not null)</dd>
+        <dt class="sd-tokens__sub">Cached</dt><dd>@Count(usage.CachedInput)@Partial(usage.CachedPartial)</dd>
+        <dt class="sd-tokens__sub">Uncached</dt><dd>@Count(usage.UncachedInput)@Partial(usage.CachedPartial && usage.UncachedInput is not null)</dd>
+        <dt>Output tokens</dt><dd>@Count(usage.Output)@Partial(usage.UsagePartial && usage.Output is not null)</dd>
+        <dt>Total tokens</dt><dd>@Count(usage.Total)@Partial(usage.UsagePartial && usage.Total is not null)</dd>
+        <dt title="Cached input tokens divided by input tokens. This is not a cost saving or a cache hit rate.">Cached input</dt>
+        <dd><strong class="sd-tokens__percent">@TokenBreakdown.Percent(usage.CachedPercent)</strong></dd>
+        @if (Share is not null)
+        {
+            <dt title="This agent's share of the total tokens reported for the run">Share of run tokens</dt>
+            <dd>@TokenBreakdown.Percent(Share)</dd>
+        }
+    </dl>
+    @if (usage is { CachedPercent: { } percent, CachedInput: { } cached, UncachedInput: { } uncached })
+    {
+        <div class="sd-tokens__bar" role="img"
+             aria-label="@($"Cached input {cached:N0} tokens, uncached input {uncached:N0} tokens, {TokenBreakdown.Percent(percent)} cached")">
+            <span class="sd-tokens__cached" style="width:@Css(percent)%"></span>
+        </div>
+        <div class="sd-tokens__legend" aria-hidden="true">
+            <span><i class="sd-tokens__swatch sd-tokens__swatch--cached"></i>Cached</span>
+            <span><i class="sd-tokens__swatch"></i>Uncached</span>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public SwarmModelMetrics Metrics { get; set; } = default!;
+    /// <summary>Optional share of the run's reported total tokens, in percent.</summary>
+    [Parameter] public double? Share { get; set; }
+
+    private static string Count(long? value) => value?.ToString("N0") ?? "N/A";
+    private static string Css(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
+    private static RenderFragment Partial(bool partial) => partial ? @<span class="sd-muted"> (partial)</span> : _ => { };
+}

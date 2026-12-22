@@ -1,4 +1,8 @@
 @* Values come from runtime events and the host's model-call callback. Token usage is never invented. *@
+@{
+    var model = Live ? State.AggregateModelMetrics() : null;
+    var usage = model is null ? null : TokenBreakdown.From(model);
+}
 <footer class="sd-telemetry" aria-label="Run telemetry">
     <span class="sd-telemetry__title"><Icon Name="activity" /> Telemetry</span>
     <span class="sd-telemetry__item"><span>Status</span><strong class="sd-text--@DashboardText.StatusCss(State)">@DashboardText.Status(State)</strong></span>
@@ -9,13 +13,42 @@
     <span class="sd-telemetry__item"><span>Tasks</span><strong>@State.CompletedTasks / @State.Tasks.Length</strong></span>
     <span class="sd-telemetry__item"><span>Tool calls</span><strong>@State.ToolInvocations</strong>@if (State.FailedToolInvocations > 0) {<em class="sd-text--failed">(@State.FailedToolInvocations failed)</em>}</span>
     <span class="sd-telemetry__item" title="@(Simulated ? "Calls to scripted chat clients. No AI inference." : "Logical model calls; HTTP retries are not counted.")">
-        <span>@(Simulated ? "Simulated model calls" : "Model calls")</span><strong>@(Live ? usage.Calls : State.ModelCalls)</strong>
+        <span>@(Simulated ? "Simulated model calls" : "Model calls")</span><strong>@(model?.Calls ?? State.ModelCalls)</strong>
     </span>
-    @if (Live && usage is { } model && (model.InputTokens is not null || model.OutputTokens is not null || model.TotalTokens is not null))
+    @if (model is not null && usage is not null && (usage.Input ?? usage.Output ?? usage.Total) is not null)
     {
-        <span class="sd-telemetry__item" title="Input / output / total, as reported by the provider">
-            <span>Tokens (in/out/total)</span><strong>@DashboardText.Tokens(model)</strong>
+        <span class="sd-telemetry__item" title="Total tokens reported by the provider">
+            <span>Tokens</span><strong>@Count(usage.Total)</strong>@if (usage.UsagePartial) {<em class="sd-muted">(partial)</em>}
         </span>
+        @if (usage.CachedInput is not null)
+        {
+            <span class="sd-telemetry__item" title="Cached input tokens divided by input tokens, as reported by the provider. Not a cost saving.">
+                <span>Cached input</span><strong class="sd-tokens__percent">@TokenBreakdown.Percent(usage.CachedPercent)</strong>@if (usage.CachedPartial) {<em class="sd-muted">(partial)</em>}
+            </span>
+        }
+        <details class="sd-telemetry__details">
+            <summary class="sd-button">Token details</summary>
+            <div class="sd-telemetry__panel" role="group" aria-label="Token details">
+                <TokenUsage Metrics="model" />
+                <dl class="sd-facts">
+                    <dt>Model calls</dt><dd>@model.Calls</dd>
+                    <dt>Tool invocations</dt><dd>@State.ToolInvocations</dd>
+                    <dt>Duration</dt><dd>@DashboardText.Clock(State.Elapsed(Now))</dd>
+                </dl>
+                <h3 class="sd-inspector__subtitle">Tokens by agent</h3>
+                <ul class="sd-share">
+                    @foreach (var agent in State.Agents)
+                    {
+                        var share = TokenBreakdown.Share(agent.ModelMetrics?.TotalTokens, model.TotalTokens);
+                        <li>
+                            <span class="sd-share__name">@agent.Profile.DisplayName</span>
+                            <span class="sd-share__track" aria-hidden="true"><span style="width:@Css(share ?? 0)%"></span></span>
+                            <span class="sd-share__value">@Count(agent.ModelMetrics?.TotalTokens) · @TokenBreakdown.Percent(share)</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        </details>
     }
     else
     {
@@ -29,5 +62,6 @@
     [Parameter] public DateTimeOffset Now { get; set; }
     [Parameter] public bool Live { get; set; }
     private bool Simulated => !Live && State.Scenario.IsSimulation;
-    private SwarmModelMetrics usage => State.AggregateModelMetrics();
+    private static string Count(long? value) => value?.ToString("N0") ?? "N/A";
+    private static string Css(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 }

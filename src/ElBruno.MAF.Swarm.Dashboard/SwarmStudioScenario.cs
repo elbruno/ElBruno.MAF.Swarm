@@ -33,7 +33,14 @@ public sealed record SwarmStudioLiveProvider(string Name, Func<SwarmRunRequest, 
 
 /// <summary>Logical model calls and cumulative provider-reported usage. Missing token values are never estimated.</summary>
 public sealed record SwarmModelMetrics(int Calls, long? InputTokens, long? OutputTokens, long? TotalTokens,
-    TimeSpan ModelTime, bool UsageIncomplete, string? LastError = null);
+    TimeSpan ModelTime, bool UsageIncomplete, string? LastError = null)
+{
+    /// <summary>Provider-reported input tokens read from a prompt cache. They are part of <see cref="InputTokens"/>; null when never reported.</summary>
+    public long? CachedInputTokens { get; init; }
+
+    /// <summary>True when some calls reported input tokens without a cached-input count.</summary>
+    public bool CachedInputIncomplete { get; init; }
+}
 
 /// <summary>Describes a swarm that the dashboard can run and visualize.</summary>
 public sealed record SwarmStudioScenario(

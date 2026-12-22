@@ -89,3 +89,29 @@ Pass one optional `LiveProvider` when you supply Playground templates. Nothing r
 ```
 
 In the example, `BuildMySwarm` is host code. Sanitize events, errors and diagnostics before handing them to the Dashboard. A provider with a null delegate and an `UnavailableReason` explains missing configuration without affecting Simulation. The host can optionally call `request.ReportModelMetrics` with an agent name and cumulative `SwarmModelMetrics` snapshot; each snapshot replaces the previous one for that agent. Use null for missing token counts rather than estimating them. The Dashboard neither constructs providers nor acquires credentials.
+
+Set the optional `CachedInputTokens` (a subset of input tokens) when the provider reports prompt-cache reads, and `CachedInputIncomplete` when some calls reported input without a cached count. The Dashboard then shows cached and uncached input and the cached share, computed from token counts:
+
+```csharp
+request.ReportModelMetrics?.Invoke("writer", new(calls, input, output, total, modelTime, usageIncomplete)
+{
+    CachedInputTokens = cachedInput,
+    CachedInputIncomplete = cachedIncomplete
+});
+```
+
+## Themes and sensitive telemetry indicator (source only)
+
+The Dashboard supports Light, Dark and System themes with a toolbar selector. `DefaultTheme` sets the theme used until the user picks one; it defaults to `Dark`, so existing hosts look the same. The user's choice is stored in browser `localStorage` under `elbruno.maf.swarm.dashboard.theme`. System follows the operating system preference through CSS.
+
+```razor
+<SwarmStudioDashboard Scenarios="Templates" DefaultTheme="SwarmDashboardTheme.Light" SensitiveTelemetry="CaptureEnabled" />
+```
+
+To avoid a brief flash of the default theme on reload, a host can apply the stored choice in its page `<head>`:
+
+```html
+<script>try { const t = localStorage.getItem("elbruno.maf.swarm.dashboard.theme"); if (["light", "dark", "system"].includes(t)) document.documentElement.dataset.sdTheme = t; } catch { }</script>
+```
+
+Set `SensitiveTelemetry` to true only when the host's telemetry is actually configured to export prompts, responses or tool content. The Dashboard then shows a warning indicator; it never changes telemetry itself.

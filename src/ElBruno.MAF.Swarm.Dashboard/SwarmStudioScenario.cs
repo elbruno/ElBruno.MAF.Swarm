@@ -3,13 +3,14 @@ namespace ElBruno.MAF.Swarm.Dashboard;
 /// <summary>How an agent is presented. The dashboard works with any agent name; unknown agents get a fallback avatar.</summary>
 public sealed record SwarmAgentProfile(string Name, string DisplayName, string Role, string? AvatarUrl = null);
 
-/// <summary>Optional choices offered before a run starts, such as a simulation speed.</summary>
+/// <summary>Obsolete. The Dashboard no longer shows run options such as a simulation speed.</summary>
+[Obsolete("The Dashboard ignores run options. Swarm Studio no longer has a simulation mode or speed selector.")]
 public sealed record SwarmRunOptions(string Label, IReadOnlyList<string> Values, string Default);
 
 /// <summary>Everything a hosted swarm run needs from the dashboard.</summary>
 /// <param name="OnEvent">Pass to <c>Swarm.RunAsync</c> so the dashboard sees genuine execution events.</param>
 /// <param name="OnModelCall">Optional: call once per logical model call when the host can measure it.</param>
-/// <param name="Option">The selected <see cref="SwarmRunOptions"/> value, if any.</param>
+/// <param name="Option">The value passed to <see cref="SwarmStudioSession.Start(string?)"/>. The Dashboard toolbar passes null.</param>
 /// <param name="CancellationToken">Pass to the run so it can be stopped by the host.</param>
 public sealed record SwarmRunRequest(
     Action<SwarmEvent> OnEvent,
@@ -24,12 +25,28 @@ public sealed record SwarmRunRequest(
     public Action<string, SwarmModelMetrics>? ReportModelMetrics { get; init; }
 }
 
-/// <summary>Optional live execution for Playground. The host owns authentication, agents and diagnostic sanitization.</summary>
-public sealed record SwarmStudioLiveProvider(string Name, Func<SwarmRunRequest, Task<SwarmResult>>? RunAsync)
+/// <summary>An editable Playground objective. Templates hold objectives only, never agent responses or results.</summary>
+/// <param name="Name">Short label for the template card.</param>
+/// <param name="Objective">The objective placed in the editable prompt.</param>
+/// <param name="Icon">Card icon: article (default), comparison, or talk.</param>
+public sealed record SwarmObjectiveTemplate(string Name, string Objective, string Icon = "article");
+
+/// <summary>The model provider shown in the toolbar. The host owns the provider; the Dashboard only displays it.</summary>
+/// <param name="Name">Provider name, for example the service that runs inference.</param>
+/// <param name="Model">Optional deployment or model name supplied by the host.</param>
+public sealed record SwarmProviderInfo(string Name, string? Model = null)
 {
-    public string? Deployment { get; init; }
-    public string? UnavailableReason { get; init; }
+    /// <summary>Optional note shown under the Playground prompt, for example about charges or tool limits.</summary>
+    public string? Note { get; init; }
+
+    /// <summary>Steps shown while the provider is not configured. While any are present, Run is disabled.</summary>
+    public IReadOnlyList<SwarmSetupStep> SetupSteps { get; init; } = [];
+
+    public bool IsConfigured => SetupSteps.Count == 0;
 }
+
+/// <summary>One configuration step, with an optional command the user can copy.</summary>
+public sealed record SwarmSetupStep(string Text, string? Command = null);
 
 /// <summary>Logical model calls and cumulative provider-reported usage. Missing token values are never estimated.</summary>
 public sealed record SwarmModelMetrics(int Calls, long? InputTokens, long? OutputTokens, long? TotalTokens,
@@ -42,26 +59,27 @@ public sealed record SwarmModelMetrics(int Calls, long? InputTokens, long? Outpu
     public bool CachedInputIncomplete { get; init; }
 }
 
-/// <summary>Describes a swarm that the dashboard can run and visualize.</summary>
+/// <summary>Describes the swarm the dashboard runs and visualizes: its agents, default objective and execution callback.</summary>
+/// <param name="Objective">Default objective, used when no <see cref="SwarmObjectiveTemplate"/> is supplied.</param>
+/// <param name="Agents">Agent profiles, in display order.</param>
+/// <param name="RunAsync">Builds and runs the host's agents with <see cref="SwarmRunRequest.Objective"/>.</param>
 public sealed record SwarmStudioScenario(
     string Objective,
     IReadOnlyList<SwarmAgentProfile> Agents,
     Func<SwarmRunRequest, Task<SwarmResult>> RunAsync)
 {
-    /// <summary>True when agents use simulated models. Simulated calls are labeled as such and no token usage is shown.</summary>
+    /// <summary>Obsolete and ignored. The Dashboard no longer has a simulation mode.</summary>
+    [Obsolete("Ignored by the Dashboard. Swarm Studio no longer has a simulation mode.")]
     public bool IsSimulation { get; init; }
 
-    /// <summary>Short note shown next to the objective, for example to explain that a scripted objective is fixed.</summary>
+    /// <summary>Obsolete and ignored. Every objective is editable.</summary>
+    [Obsolete("Ignored by the Dashboard. Every objective is editable.")]
     public string? ObjectiveNote { get; init; }
 
     /// <summary>One or two sentences shown before the first run to explain how this swarm collaborates.</summary>
     public string? Description { get; init; }
 
+    /// <summary>Obsolete and ignored. The Dashboard no longer shows run options.</summary>
+    [Obsolete("Ignored by the Dashboard. Swarm Studio no longer has a simulation mode or speed selector.")]
     public SwarmRunOptions? Options { get; init; }
-
-    /// <summary>Short label for this scenario's Playground template card.</summary>
-    public string? TemplateName { get; init; }
-
-    /// <summary>Optional card icon: article (default), comparison, or talk.</summary>
-    public string? TemplateIcon { get; init; }
 }

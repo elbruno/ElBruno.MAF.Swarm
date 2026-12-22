@@ -1,8 +1,8 @@
 @page "/"
-@inject ElBruno.MAF.Swarm.Dashboard.SwarmStudioLiveProvider Foundry
+@inject StudioSwarm Studio
 @inject StudioTelemetry Telemetry
 
 <PageTitle>Swarm Studio</PageTitle>
 
-<SwarmStudioDashboard Scenarios="HelloSwarmScenario.Templates" LiveProvider="Foundry" DefaultTheme="SwarmDashboardTheme.Light"
-                      SensitiveTelemetry="Telemetry.SensitiveData" />
+<SwarmStudioDashboard Scenario="Studio.Scenario" Templates="StudioTemplates.Objectives" Provider="Studio.Provider"
+                      DefaultTheme="SwarmDashboardTheme.Light" SensitiveTelemetry="Telemetry.SensitiveData" />

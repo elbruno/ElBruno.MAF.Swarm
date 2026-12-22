@@ -35,15 +35,15 @@ public sealed class SwarmStudioSession : IDisposable
     /// <summary>Starts a new run with fresh state. Returns false when no scenario is selected or a run is already active.</summary>
     public bool Start(string? option = null) => Start(option, null, null);
 
-    internal bool Start(string? option, string? objective, SwarmStudioLiveProvider? provider)
+    /// <summary>Starts a run with a submitted objective. A blank objective is rejected.</summary>
+    internal bool Start(string? option, string? objective, SwarmProviderInfo? provider)
     {
         SwarmRunRequest request;
         SwarmStudioScenario scenario;
         int generation;
         lock (_gate)
         {
-            if (State is null || State.IsActive ||
-                (provider is not null && (provider.RunAsync is null || string.IsNullOrWhiteSpace(objective))))
+            if (State is null || State.IsActive || (objective is not null && string.IsNullOrWhiteSpace(objective)))
             {
                 return false;
             }
@@ -56,8 +56,7 @@ public sealed class SwarmStudioSession : IDisposable
                 Phase = SwarmStudioPhase.Running,
                 Option = option,
                 SubmittedObjective = objective ?? scenario.Objective,
-                ProviderName = provider?.Name,
-                Deployment = provider?.Deployment,
+                Provider = provider,
                 StartedAt = DateTimeOffset.UtcNow
             };
             request = new SwarmRunRequest(
@@ -75,7 +74,7 @@ public sealed class SwarmStudioSession : IDisposable
 
         Changed?.Invoke();
         // Run away from the caller's synchronization context so the scheduler never waits for the UI.
-        _ = Task.Run(() => RunAsync(provider?.RunAsync ?? scenario.RunAsync, request, generation));
+        _ = Task.Run(() => RunAsync(scenario.RunAsync, request, generation));
         return true;
     }
 

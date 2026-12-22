@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Swarm Studio and the samples run real model-backed agents only. The offline simulation, scripted chat client, provider selector and speed selector were removed.
+- HelloSwarm is now a minimal real example: a coordinator and two workers on Microsoft Foundry with `AzureCliCredential`.
+- Dashboard: editable `SwarmObjectiveTemplate` objectives, a `Custom` blank prompt, `SwarmProviderInfo` for the toolbar provider indicator and configuration-required state, prompt-caching metrics, and Light, Dark and System themes.
+- Dashboard: `SwarmStudioScenario.IsSimulation`, `ObjectiveNote`, `Options` and `SwarmRunOptions` are obsolete and ignored. They still compile, and `SwarmStudioSession.Start(option)` still forwards the option to your delegate.
+- Dashboard behavior change: the Playground tab is always available and offers the scenario objective when no templates are supplied. Hosts that only pass `Scenario` still open in Presentation, as in 0.1.0.
+- CI checks credential-free startup of HelloSwarm and Swarm Studio instead of running an offline sample.
+
 ## [0.1.0](https://github.com/elbruno/ElBruno.MAF.Swarm/releases/tag/v0.1.0) (2026-12-21)
 
 - First public package set: `ElBruno.MAF.Swarm` and `ElBruno.MAF.Swarm.Dashboard` for .NET 10 and .NET 11.

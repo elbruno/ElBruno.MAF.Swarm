@@ -1,6 +1,6 @@
-@* Values come from runtime events and the host's model-call callback. Token usage is never invented. *@
+@* Values come from runtime events and host-reported model metrics. Token usage is never invented. *@
 @{
-    var model = Live ? State.AggregateModelMetrics() : null;
+    var model = State.Agents.Any(agent => agent.ModelMetrics is not null) ? State.AggregateModelMetrics() : null;
     var usage = model is null ? null : TokenBreakdown.From(model);
 }
 <footer class="sd-telemetry" aria-label="Run telemetry">
@@ -12,8 +12,8 @@
     <span class="sd-telemetry__item"><span>Messages</span><strong>@State.Messages.Count</strong></span>
     <span class="sd-telemetry__item"><span>Tasks</span><strong>@State.CompletedTasks / @State.Tasks.Length</strong></span>
     <span class="sd-telemetry__item"><span>Tool calls</span><strong>@State.ToolInvocations</strong>@if (State.FailedToolInvocations > 0) {<em class="sd-text--failed">(@State.FailedToolInvocations failed)</em>}</span>
-    <span class="sd-telemetry__item" title="@(Simulated ? "Calls to scripted chat clients. No AI inference." : "Logical model calls; HTTP retries are not counted.")">
-        <span>@(Simulated ? "Simulated model calls" : "Model calls")</span><strong>@(model?.Calls ?? State.ModelCalls)</strong>
+    <span class="sd-telemetry__item" title="Logical model calls; HTTP retries are not counted.">
+        <span>Model calls</span><strong>@(model?.Calls ?? State.ModelCalls)</strong>
     </span>
     @if (model is not null && usage is not null && (usage.Input ?? usage.Output ?? usage.Total) is not null)
     {
@@ -60,8 +60,6 @@
 @code {
     [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
     [Parameter] public DateTimeOffset Now { get; set; }
-    [Parameter] public bool Live { get; set; }
-    private bool Simulated => !Live && State.Scenario.IsSimulation;
     private static string Count(long? value) => value?.ToString("N0") ?? "N/A";
     private static string Css(double value) => value.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
 }

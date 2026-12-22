@@ -14,7 +14,7 @@ Build a team of AI agents in C# with [Microsoft Agent Framework](https://learn.m
 
 **Watch the Writer and Reviewer.** The Reviewer asks for a concrete example. The Writer revises the draft and sends it back through the Blackboard. Agents talk to each other directly; the Coordinator can follow the exchange without forwarding either message.
 
-The animation is a scripted offline simulation running on the actual Swarm runtime: real Agent Framework agents and tools, with scripted model responses instead of live inference.
+Previous-version visuals: the animation and screenshots in this README were recorded with an earlier Swarm Studio that included an offline simulation and a provider selector. Swarm Studio now runs real model-backed agents only; updated visuals will follow.
 
 [Swarm Studio](#swarm-studio) · [Samples](#samples) · [Quick start](#quick-start) · [Microsoft Foundry](#run-with-microsoft-foundry) · [Limitations](#current-limitations)
 
@@ -43,9 +43,11 @@ flowchart LR
 
 | Sample | What it shows | Azure credentials |
 | --- | --- | --- |
-| [01-HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) | Offline console collaboration through the Blackboard. Scripted model responses, no model provider required. | Not required |
-| [02-FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) | Four agents running live on Microsoft Foundry with `AzureCliCredential`, real model usage and per-agent telemetry. | Required |
-| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | Blazor Playground with scripted Simulation and opt-in Microsoft Foundry execution, launched with Aspire or directly. | Live only |
+| [01-HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) | The smallest real Swarm: a coordinator and two model-backed workers collaborating through the Blackboard in one short console program. | Required |
+| [02-FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) | Four agents with execution limits, provider diagnostics, real model usage and per-agent telemetry. | Required |
+| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | The graphical Playground for the same four real agents, launched with Aspire, with native GenAI traces. | Required to run; the UI opens without it |
+
+All samples use an existing Microsoft Foundry deployment and `AzureCliCredential`. They never fall back to scripted responses.
 
 ## Installation
 
@@ -60,14 +62,15 @@ The Dashboard includes the core as a dependency, so a Blazor host only needs the
 
 ## Quick start
 
-The samples target .NET 11. With the .NET 11 SDK, run [HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) from the repository root:
+The samples target .NET 11 and run real inference. You need the .NET 11 SDK, the [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli), and an existing Microsoft Foundry project with a deployment that supports the **Responses API with function calling** (see [Run with Microsoft Foundry](#run-with-microsoft-foundry)). From the repository root:
 
 ```powershell
-dotnet restore .\ElBruno.MAF.Swarm.slnx
-dotnet run --project .\samples\01-HelloSwarm\HelloSwarm.csproj -c Release --no-restore
+az login
+dotnet run --file .\setup.cs
+dotnet run --project .\samples\01-HelloSwarm\HelloSwarm.csproj
 ```
 
-HelloSwarm uses scripted model responses with real Agent Framework tool invocation. After restore it needs no API keys, external services, or internet connection. Watch the writer claim a task, wait for research, and revise an article in response to a review.
+[HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) creates one `IChatClient` for your deployment, registers a coordinator, a researcher and a writer as `ChatClientAgent` instances, and prints each Blackboard message as the models decide what to do. Pass your own objective after `--`. Without configuration it stops before calling any model and tells you how to configure it. Each run uses your Azure resources and may incur charges.
 
 To use your own agents, reference the core package or `src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj` from source. Call the example below with your configured, tool-capable `IChatClient`. You can also pass existing `ChatClientAgent` instances to the builder.
 
@@ -99,7 +102,7 @@ Read `result.Status` before using `result.Output`. Success requires final output
 
 ## Run with Microsoft Foundry
 
-HelloSwarm is the offline introduction. [FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) runs the article scenario with four real agents sharing one Microsoft Foundry model deployment. Use an existing deployment that supports the **Responses API with function calling** and an account authorized to run inference in the project. The sample connects through `Azure.AI.Projects` (`AIProjectClient` and its project-scoped Responses client) and uses only `AzureCliCredential`. It does not sign in for you.
+HelloSwarm is the minimal introduction. [FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) runs the article scenario with four real agents sharing one Microsoft Foundry model deployment. Use an existing deployment that supports the **Responses API with function calling** and an account authorized to run inference in the project. The sample connects through `Azure.AI.Projects` (`AIProjectClient` and its project-scoped Responses client) and uses only `AzureCliCredential`. It does not sign in for you.
 
 From the repository root:
 
@@ -136,11 +139,11 @@ The samples write UTF-8. If redirected output (for example `| Tee-Object`) shows
 
 ## Swarm Studio
 
-[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) visualizes a real Swarm run as it happens. Simulation is the default and needs no AI service or credentials. Select Microsoft Foundry to opt in to live execution using the same project settings as the [console sample](#run-with-microsoft-foundry). Live runs start only when you press Run and may incur Azure charges.
+[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) visualizes a real Swarm run as it happens. Its four agents run on your Microsoft Foundry deployment with the same project settings as the [console sample](#run-with-microsoft-foundry). The toolbar shows the provider and deployment. Without configuration, Studio still opens so you can explore it and prepare objectives, but **Run** stays disabled and Studio shows the setup commands. Runs start only when you press Run and may incur Azure charges.
 
 ### Playground
 
-Playground is the sample's default tab. Choose **Technical article**, **Comparison**, or **Talk abstract**. Each has a fixed objective and reviewed result in Simulation. In Microsoft Foundry, edit or restore the template prompt, or choose **Custom**. A Custom draft prepared in Simulation carries over to Foundry; it cannot start a scripted run. Read, expand or copy the accepted Markdown, or open the conversation in Developer. All three tabs share one run.
+Playground is the sample's default tab. **Technical article**, **Comparison** and **Talk abstract** are editable starting objectives; they contain no predefined answers. Edit a template or restore it, or choose **Custom** to start from a blank prompt. The models decide how the agents collaborate, so the messages and number of turns differ between runs. Read, expand or copy the accepted Markdown, or open the conversation in Developer. All three tabs share one run.
 
 ### Presentation Mode
 
@@ -162,15 +165,14 @@ Requirements: the .NET 11 SDK, the [Aspire CLI](https://aspire.dev/get-started/i
 aspire run
 ```
 
-Open the `swarmstudio` endpoint from the Aspire dashboard, choose a template, and press **Run**.
+Open the `swarmstudio` endpoint from the Aspire dashboard, choose or write an objective, and press **Run**.
 
-- Switching modes keeps the current run. **Stop** cancels the run and keeps what happened; **Reset** clears it without changing the template. Choosing a different template also clears the previous result and telemetry.
-- **Speed** sets the simulated model delay per call: Fast (250 ms), Normal (1200 ms), or Slow (2500 ms). The delay lives in the sample's scripted chat client, not in the core.
+- Switching tabs, templates or themes keeps the current run and never calls a model. **Stop** cancels the run and keeps what happened; **Reset** clears the run and its telemetry and keeps your prompt.
 - Long document-like messages, such as the article drafts, appear as compact previews with **View**, **Expand**, and **Copy**. The final output and documents open in a dialog with a formatted **Preview** and the original **Markdown**.
 - Keyboard shortcuts: **F** toggles browser full screen (also available as the **Full screen** button) and **D** switches between Presentation and Developer mode. Shortcuts are ignored while typing in a field.
 - The toolbar theme buttons switch between **Light**, **Dark** and **System** without interrupting a run. The sample starts in Light and remembers your choice in the browser.
 
-The Dashboard combines Core events with host-reported model metrics. Simulation labels scripted calls and shows tokens as N/A. Live telemetry reports logical calls and available provider-reported input, output, total and cached input tokens, including the cached share of input when the provider reports it (not a cost saving). The Developer Inspector breaks usage and model-call time down by agent. The live Researcher uses the model's existing knowledge; it does not browse the web.
+The Dashboard combines Core events with host-reported model metrics. Telemetry reports logical calls and available provider-reported input, output, total and cached input tokens, including the cached share of input when the provider reports it (not a cost saving). The Developer Inspector breaks usage and model-call time down by agent. The Researcher uses the model's existing knowledge; it does not browse the web.
 
 ### Use the Dashboard in your app
 
@@ -185,13 +187,13 @@ builder.Services.AddSwarmDashboard();
 <SwarmStudioDashboard Scenario="MyScenario.Definition" />
 ```
 
-A `SwarmStudioScenario` provides the objective, agent profiles (display name, role, and optional avatar URL), and a delegate that runs the Swarm and forwards its events. Agents without an avatar use `SwarmDashboardImages.DefaultBee`. On current source, pass `Scenarios="MyTemplates"` to opt in to Playground. See [Dashboard hosting and templates](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/src/ElBruno.MAF.Swarm.Dashboard/README.md#offer-playground-templates).
+A `SwarmStudioScenario` provides the default objective, agent profiles (display name, role, and optional avatar URL), and a delegate that runs your agents with the submitted objective and forwards their events. Agents without an avatar use `SwarmDashboardImages.DefaultBee`. On current source, you can also pass editable `Templates` and a `Provider` display description. See [Dashboard hosting and templates](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/src/ElBruno.MAF.Swarm.Dashboard/README.md#offer-playground-templates).
 
 ## Current limitations
 
-Agents are registered before a run. Execution is bounded to one process, with no distributed scheduling, durable Blackboard, or run replay. In Swarm Studio, the scenario fixes the objective, runs are scoped to a browser circuit, model calls are counted for the whole run, and there is no pause or step-through.
+Agents are registered before a run. Execution is bounded to one process, with no distributed scheduling, durable Blackboard, or run replay. In Swarm Studio, runs are scoped to a browser circuit and there is no pause or step-through.
 
-Swarm Studio ships an offline simulation. The separate FoundrySwarm console sample runs live inference only when explicitly configured and started.
+The samples require Microsoft Foundry and run live inference only when you start them. Because the models decide each step, a run may skip a review cycle, take more turns, or stop at a limit. Remote or distributed agents are not available yet.
 
 ## Related Blog Posts
 

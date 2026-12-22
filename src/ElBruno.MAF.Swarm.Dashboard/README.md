@@ -35,60 +35,35 @@ Import `ElBruno.MAF.Swarm.Dashboard` and `ElBruno.MAF.Swarm.Dashboard.Components
 <SwarmStudioDashboard Scenario="MyScenario.Definition" />
 ```
 
-Supply a `SwarmStudioScenario` with an objective, agent profiles, and a run delegate that passes `request.OnEvent` and `request.CancellationToken` to `Swarm.RunAsync`. Set an optional avatar URL per profile, or use `SwarmDashboardImages` for the bundled bee avatars. The component imports its own JavaScript. No assets need to be copied into the host.
+Supply a `SwarmStudioScenario` with a default objective, agent profiles, and a run delegate that passes `request.Objective`, `request.OnEvent` and `request.CancellationToken` to `Swarm.RunAsync`. Set an optional avatar URL per profile, or use `SwarmDashboardImages` for the bundled bee avatars. The component imports its own JavaScript. No assets need to be copied into the host.
 
 See the [Swarm Studio host](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) for a complete example. Runs are scoped to a browser circuit and are not persisted. Aspire and a model provider are optional host choices, not Dashboard dependencies.
 
 ## Offer Playground templates
 
-The current source adds optional `Scenarios` support; this is not in the published 0.1.0 package. Pass ordered, stable scenario instances and Playground selects the first. The same session drives Playground (objectives and results), Presentation (agents and Blackboard), and Developer (messages, tasks, inspector and timeline).
+The current source adds the following optional parameters; they are not in the published 0.1.0 package. Every objective is editable: `Templates` are starting points, **Custom** starts blank, and **Restore template** brings back the original text. The scenario's single `RunAsync` delegate runs whichever objective the user submits. `Provider` is display metadata for the toolbar; while it has `SetupSteps`, Run is disabled and the steps are shown with copy buttons. The same session drives Playground (objectives and results), Presentation (agents and Blackboard), and Developer (messages, tasks, inspector and timeline).
 
 ```razor
-<SwarmStudioDashboard Scenarios="Templates" />
+<SwarmStudioDashboard Scenario="Scenario" Templates="Templates" Provider="Provider" />
 
 @code {
-    private IReadOnlyList<SwarmStudioScenario> Templates = [];
+    // BuildMySwarm is host code that registers your agents; these names match its registrations.
+    private static readonly SwarmStudioScenario Scenario = new("Summarize the project findings.",
+        [new("coordinator", "Coordinator", "Plans and delegates."), new("analyst", "Analyst", "Summarizes findings.", MyAvatars.Analyst)],
+        request => BuildMySwarm().RunAsync(request.Objective, request.OnEvent, request.CancellationToken));
 
-    protected override void OnInitialized()
-    {
-        // MySwarm is a host-configured Swarm; these names match its registrations.
-        SwarmAgentProfile[] agents =
-        [
-            new("coordinator", "Coordinator", "Plans and delegates."),
-            new("analyst", "Analyst", "Summarizes findings.", MyAvatars.Analyst)
-        ];
-        Templates =
-        [
-            Create("Summary", "Summarize the project findings."),
-            Create("Action list", "Turn the findings into three next steps.")
-        ];
+    private static readonly SwarmObjectiveTemplate[] Templates =
+        [new("Summary", "Summarize the project findings."), new("Action list", "Turn the findings into three next steps.")];
 
-        SwarmStudioScenario Create(string name, string objective) =>
-            new(objective, agents, request => MySwarm.RunAsync(objective, request.OnEvent, request.CancellationToken))
-            {
-                TemplateName = name,
-                TemplateIcon = "article"
-            };
-    }
+    private static readonly SwarmProviderInfo Provider = new("My provider", "my-model");
 }
 ```
 
-Set `IsSimulation = true` only for scripted providers. Scripted template objectives are read-only. The existing `Scenario` parameter still opens Presentation (or Developer with `StartInDeveloperMode`).
+Without `Templates`, Playground offers the scenario's objective. When a host only passes `Scenario`, the Dashboard opens in Presentation (or Developer with `StartInDeveloperMode`), as in 0.1.0. The obsolete `IsSimulation`, `ObjectiveNote`, `Options` and `SwarmRunOptions` members from 0.1.0 still compile but are ignored; `SwarmStudioSession.Start(option)` still forwards its option to your delegate.
 
-## Opt in to live prompts (source only)
+## Report execution metrics (source only)
 
-Pass one optional `LiveProvider` when you supply Playground templates. Nothing runs when the user selects it. Your delegate builds a fresh Swarm with the same agent names as the templates and uses the immutable `request.Objective`:
-
-```razor
-<SwarmStudioDashboard Scenarios="Templates" LiveProvider="Live" />
-
-@code {
-    private SwarmStudioLiveProvider Live => new("My provider", request =>
-        BuildMySwarm().RunAsync(request.Objective, request.OnEvent, request.CancellationToken));
-}
-```
-
-In the example, `BuildMySwarm` is host code. Sanitize events, errors and diagnostics before handing them to the Dashboard. A provider with a null delegate and an `UnavailableReason` explains missing configuration without affecting Simulation. The host can optionally call `request.ReportModelMetrics` with an agent name and cumulative `SwarmModelMetrics` snapshot; each snapshot replaces the previous one for that agent. Use null for missing token counts rather than estimating them. The Dashboard neither constructs providers nor acquires credentials.
+Sanitize events, errors and diagnostics before handing them to the Dashboard. The Dashboard neither constructs providers nor acquires credentials. The host can optionally call `request.ReportModelMetrics` with an agent name and cumulative `SwarmModelMetrics` snapshot; each snapshot replaces the previous one for that agent. Use null for missing token counts rather than estimating them.
 
 Set the optional `CachedInputTokens` (a subset of input tokens) when the provider reports prompt-cache reads, and `CachedInputIncomplete` when some calls reported input without a cached count. The Dashboard then shows cached and uncached input and the cached share, computed from token counts:
 
@@ -105,7 +80,7 @@ request.ReportModelMetrics?.Invoke("writer", new(calls, input, output, total, mo
 The Dashboard supports Light, Dark and System themes with a toolbar selector. `DefaultTheme` sets the theme used until the user picks one; it defaults to `Dark`, so existing hosts look the same. The user's choice is stored in browser `localStorage` under `elbruno.maf.swarm.dashboard.theme`. System follows the operating system preference through CSS.
 
 ```razor
-<SwarmStudioDashboard Scenarios="Templates" DefaultTheme="SwarmDashboardTheme.Light" SensitiveTelemetry="CaptureEnabled" />
+<SwarmStudioDashboard Scenario="Scenario" DefaultTheme="SwarmDashboardTheme.Light" SensitiveTelemetry="CaptureEnabled" />
 ```
 
 To avoid a brief flash of the default theme on reload, a host can apply the stored choice in its page `<head>`:

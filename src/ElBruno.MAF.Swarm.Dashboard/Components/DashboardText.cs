@@ -48,6 +48,10 @@ internal static class DashboardText
         _ => state.Status == SwarmRunStatus.Completed ? "completed" : state.Status == SwarmRunStatus.Cancelled ? "cancelled" : "failed"
     };
 
+    /// <summary>Run needs an idle session, a configured provider (when one is shown) and a non-blank objective.</summary>
+    public static bool CanRun(SwarmDashboardState state, SwarmProviderInfo? provider, string objective) =>
+        !state.IsActive && provider?.IsConfigured != false && !string.IsNullOrWhiteSpace(objective);
+
     public static string Clock(TimeSpan time) => time.TotalHours >= 1
         ? time.ToString(@"h\:mm\:ss")
         : time.ToString(@"mm\:ss");

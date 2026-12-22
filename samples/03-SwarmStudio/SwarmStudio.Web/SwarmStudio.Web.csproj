@@ -8,9 +8,7 @@
     <InternalsVisibleTo Include="ElBruno.MAF.Swarm.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The web sample runs the same scripted HelloSwarm scenario as the console sample. -->
-    <Compile Include="..\..\01-HelloSwarm\ArticleSwarm.cs" Link="HelloSwarm\ArticleSwarm.cs" />
-    <Compile Include="..\..\01-HelloSwarm\ScriptedChatClient.cs" Link="HelloSwarm\ScriptedChatClient.cs" />
+    <!-- Studio reuses the FoundrySwarm agents, model client and metering. -->
     <Compile Include="..\..\02-FoundrySwarm\ArticleAgents.cs;..\..\02-FoundrySwarm\FoundryChatClient.cs;..\..\02-FoundrySwarm\FoundryModel.cs"
              Link="FoundrySwarm\%(Filename)%(Extension)" />
     <PackageReference Include="Azure.AI.Projects" />

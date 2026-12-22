@@ -24,42 +24,36 @@
             <div class="sd-playground__body">
                 <h3>Start with a template</h3>
                 <div class="sd-template-grid" role="group" aria-label="Objective templates">
-                    @foreach (var (scenario, index) in Scenarios.Select((scenario, index) => (scenario, index)))
+                    @foreach (var template in Templates)
                     {
-                        var selected = !Custom && ReferenceEquals(scenario, State.Scenario);
-                        <button @key="scenario" type="button" class="sd-button sd-template" aria-pressed="@(selected ? "true" : "false")"
-                                disabled="@State.IsActive" @onclick="() => OnSelectScenario.InvokeAsync(scenario)">
-                            <Icon Name="@(scenario.TemplateIcon ?? "article")" />
-                            <span>@(scenario.TemplateName ?? $"Scenario {index + 1}")</span>
+                        var selected = ReferenceEquals(template, Selected);
+                        <button @key="template" type="button" class="sd-button sd-template" aria-pressed="@(selected ? "true" : "false")"
+                                disabled="@State.IsActive" @onclick="() => OnSelectTemplate.InvokeAsync(template)">
+                            <Icon Name="@template.Icon" />
+                            <span>@template.Name</span>
                             @if (selected)
                             {
                                 <Icon Name="check" Class="sd-template__check" />
                             }
                         </button>
                     }
-                    @if (LiveProviderName is not null || State.Scenario.IsSimulation)
-                    {
-                        <button type="button" class="sd-button sd-template" disabled="@(LiveProviderName is null || State.IsActive)"
-                                aria-pressed="@(Custom ? "true" : "false")" @onclick="OnCustom">
-                            <Icon Name="add" /><span>Custom</span>
-                        </button>
-                    }
+                    <button type="button" class="sd-button sd-template" disabled="@State.IsActive"
+                            aria-pressed="@(Selected is null ? "true" : "false")" @onclick="OnCustom">
+                        <Icon Name="add" /><span>Custom</span>
+                        @if (Selected is null)
+                        {
+                            <Icon Name="check" Class="sd-template__check" />
+                        }
+                    </button>
                 </div>
                 <label class="sd-playground__prompt">Prompt
-                    <textarea value="@Prompt" @oninput="OnPromptInput"
-                              readonly="@(State.IsActive || !Live && !Custom)" rows="4" aria-describedby="sd-prompt-note"
+                    <textarea value="@Prompt" @oninput="OnPromptInput" readonly="@State.IsActive" rows="4" aria-describedby="sd-prompt-note"
                               placeholder="Describe what you want your swarm to accomplish..."></textarea>
                 </label>
-                <p id="sd-prompt-note" class="sd-muted">@(Live ? "Your submitted prompt is fixed for the duration of a run." :
-                    Custom ? "Custom objectives require a live AI provider." :
-                    State.Scenario.ObjectiveNote ?? "This objective is supplied by the host.")</p>
-                @if (Custom && !Live)
+                <p id="sd-prompt-note" class="sd-muted">Templates are starting points; edit any objective before you run it. The submitted objective stays fixed for the run.@(Note is null ? "" : " " + Note)</p>
+                @if (Selected is not null)
                 {
-                    <button type="button" class="sd-button" @onclick="OnLive">Switch to @LiveProviderName</button>
-                }
-                else if (Live && !Custom)
-                {
-                    <button type="button" class="sd-button" disabled="@(State.IsActive || Prompt == State.Scenario.Objective)" @onclick="OnRestore">Restore template</button>
+                    <button type="button" class="sd-button" disabled="@(State.IsActive || !CanRestore)" @onclick="OnRestore">Restore template</button>
                 }
             </div>
         </section>
@@ -112,7 +106,7 @@
                         else
                         {
                             <h3>Ready when you are</h3>
-                            <p>Run a template to see the swarm's final result here.</p>
+                            <p>Run an objective to see the swarm's final result here.</p>
                         }
                     </div>
                     @if (State.IsActive)
@@ -136,16 +130,16 @@
     private string? _copyFeedback;
 
     [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
-    [Parameter, EditorRequired] public IReadOnlyList<SwarmStudioScenario> Scenarios { get; set; } = [];
-    [Parameter] public EventCallback<SwarmStudioScenario> OnSelectScenario { get; set; }
+    [Parameter, EditorRequired] public IReadOnlyList<SwarmObjectiveTemplate> Templates { get; set; } = [];
+    /// <summary>The selected template, or null for Custom.</summary>
+    [Parameter] public SwarmObjectiveTemplate? Selected { get; set; }
+    [Parameter] public EventCallback<SwarmObjectiveTemplate> OnSelectTemplate { get; set; }
     [Parameter] public string Prompt { get; set; } = "";
     [Parameter] public EventCallback<string> PromptChanged { get; set; }
-    [Parameter] public bool Live { get; set; }
-    [Parameter] public bool Custom { get; set; }
-    [Parameter] public string? LiveProviderName { get; set; }
     [Parameter] public EventCallback OnCustom { get; set; }
-    [Parameter] public EventCallback OnLive { get; set; }
+    [Parameter] public bool CanRestore { get; set; }
     [Parameter] public EventCallback OnRestore { get; set; }
+    [Parameter] public string? Note { get; set; }
     [Parameter] public EventCallback OnCollaboration { get; set; }
     [Parameter] public EventCallback OnConversation { get; set; }
 

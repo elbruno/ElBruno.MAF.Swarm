@@ -42,8 +42,8 @@ public sealed record SwarmDashboardState
     public int FailedToolInvocations { get; init; }
     public int ModelCalls { get; init; }
     public string? SubmittedObjective { get; init; }
-    public string? ProviderName { get; init; }
-    public string? Deployment { get; init; }
+    /// <summary>The provider shown when the run started, if the host supplied one.</summary>
+    public SwarmProviderInfo? Provider { get; init; }
 
     internal SwarmDashboardState WithModelMetrics(string name, SwarmModelMetrics metrics) =>
         UpdateAgent(name, agent => agent with { ModelMetrics = metrics });

@@ -2,9 +2,13 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
+    <UserSecretsId>ElBruno.MAF.Swarm-Development</UserSecretsId>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="ElBruno.MAF.Swarm.Tests" />
+    <PackageReference Include="Azure.AI.Projects" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.UserSecrets" />
     <ProjectReference Include="..\..\src\ElBruno.MAF.Swarm\ElBruno.MAF.Swarm.csproj" />
   </ItemGroup>
 </Project>

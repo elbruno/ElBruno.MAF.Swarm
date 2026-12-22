@@ -41,15 +41,18 @@
                 <dt>Addressed to it</dt><dd>@addressed <span class="sd-muted">+ @broadcasts broadcast</span></dd>
                 <dt>Tool invocations</dt><dd>@agent.ToolCalls</dd>
                 <dt>Owned tasks</dt><dd>@current.Length current, @(owned.Length - current.Length) completed</dd>
-                @if (State.ProviderName is { } provider)
+                @if (State.Provider is not null || agent.ModelMetrics is not null)
                 {
                     var model = agent.ModelMetrics;
-                    <dt>Provider</dt><dd>@provider @State.Deployment</dd>
+                    @if (State.Provider is { } provider)
+                    {
+                        <dt>Provider</dt><dd>@provider.Name @provider.Model</dd>
+                    }
                     <dt>Model calls</dt><dd>@(model?.Calls ?? 0)</dd>
                     <dt title="Cumulative call time can overlap across agents">Model time</dt><dd>@DashboardText.Seconds(model?.ModelTime ?? TimeSpan.Zero)</dd>
                 }
             </dl>
-            @if (State.ProviderName is not null)
+            @if (State.Provider is not null || agent.ModelMetrics is not null)
             {
                 <h3 class="sd-inspector__subtitle"><Icon Name="chip" /> Token usage</h3>
                 @if (agent.ModelMetrics is { } metrics)

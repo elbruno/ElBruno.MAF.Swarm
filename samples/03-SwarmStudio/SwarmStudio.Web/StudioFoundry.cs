@@ -5,22 +5,38 @@ using Microsoft.Extensions.AI;
 
 namespace SwarmStudio.Web;
 
+/// <summary>The Studio swarm and the provider shown in its toolbar.</summary>
+internal sealed record StudioSwarm(SwarmStudioScenario Scenario, SwarmProviderInfo Provider);
+
 internal static class StudioFoundry
 {
-    public static SwarmStudioLiveProvider Configure(IConfiguration configuration, bool enableSensitiveData = false)
+    public const string ProviderName = "Microsoft Foundry";
+
+    // Reads settings only. Clients and credentials are created when a run starts, never at startup.
+    public static StudioSwarm Configure(IConfiguration configuration, bool enableSensitiveData = false)
     {
         var endpointSetting = configuration["Foundry:Endpoint"]?.Trim();
         var deployment = configuration["Foundry:Deployment"]?.Trim();
         if (string.IsNullOrWhiteSpace(endpointSetting) || string.IsNullOrWhiteSpace(deployment) ||
             !FoundryModel.IsProjectEndpoint(endpointSetting, out var endpoint))
         {
-            return new("Microsoft Foundry", null)
-            {
-                UnavailableReason = "Foundry needs a valid project endpoint and deployment. Run dotnet run --file .\\setup.cs from the repository root and authenticate with az login."
-            };
+            return new(StudioTemplates.Scenario(_ => throw new InvalidOperationException($"{ProviderName} is not configured.")),
+                new SwarmProviderInfo(ProviderName)
+                {
+                    SetupSteps =
+                    [
+                        new("Configure your local development environment:", @"dotnet run --file .\setup.cs"),
+                        new("Authenticate with Azure:", "az login"),
+                        new("Restart Swarm Studio after configuring the application.")
+                    ]
+                });
         }
 
-        return new("Microsoft Foundry", request => RunAsync(endpoint, deployment, request, enableSensitiveData)) { Deployment = deployment };
+        return new(StudioTemplates.Scenario(request => RunAsync(endpoint, deployment, request, enableSensitiveData)),
+            new SwarmProviderInfo(ProviderName, deployment)
+            {
+                Note = "Runs use your Azure resources and may incur charges. The Researcher uses the model's knowledge, not web search."
+            });
     }
 
     private static async Task<SwarmResult> RunAsync(Uri endpoint, string deployment, SwarmRunRequest request, bool enableSensitiveData)

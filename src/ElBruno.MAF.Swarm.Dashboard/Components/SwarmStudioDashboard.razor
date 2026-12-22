@@ -12,10 +12,7 @@
             </div>
 
             <div class="sd-segmented" role="group" aria-label="Visualization mode">
-                @if (Scenarios.Count > 0)
-                {
-                    <button type="button" class="@ModeClass(Mode.Playground)" aria-pressed="@ModePressed(Mode.Playground)" @onclick="ShowPlayground">Playground</button>
-                }
+                <button type="button" class="@ModeClass(Mode.Playground)" aria-pressed="@ModePressed(Mode.Playground)" @onclick="ShowPlayground">Playground</button>
                 <button type="button" class="@ModeClass(Mode.Presentation)" aria-pressed="@ModePressed(Mode.Presentation)" @onclick="ShowPresentation">Presentation</button>
                 <button type="button" class="@ModeClass(Mode.Developer)" aria-pressed="@ModePressed(Mode.Developer)" @onclick="ShowDeveloper">Developer</button>
             </div>
@@ -26,6 +23,14 @@
             </button>
 
             <span class="sd-header__spacer"></span>
+
+            @if (Provider is { } provider)
+            {
+                <span class="sd-chip sd-chip--provider@(provider.IsConfigured ? "" : " sd-chip--warning")" title="@provider.Note">
+                    <Icon Name="@(provider.IsConfigured ? "chip" : "warning")" /><span class="sd-chip__name">@provider.Name</span>
+                    <span class="sd-chip__detail">@(provider.IsConfigured ? provider.Model : "Not configured")</span>
+                </span>
+            }
 
             @if (SensitiveTelemetry)
             {
@@ -45,37 +50,6 @@
                     </button>
                 }
             </div>
-            @if (LiveProvider is { } provider)
-            {
-                <label class="sd-select" title="Provider">
-                    <span>Provider</span>
-                    <select value="@(_live ? "live" : "simulation")" disabled="@state.IsActive" @onchange="ProviderChanged">
-                        <option value="simulation">Simulation</option>
-                        <option value="live">@provider.Name</option>
-                    </select>
-                </label>
-                @if (_live)
-                {
-                    <span class="sd-chip sd-chip--simulation">Live @provider.Deployment</span>
-                }
-            }
-            else if (state.Scenario.IsSimulation)
-            {
-                <span class="sd-chip sd-chip--simulation" title="Agents use scripted chat clients. No AI service is called."><Icon Name="flask" /> Simulation</span>
-            }
-
-            @if (!_live && state.Scenario.Options is { } options)
-            {
-                <label class="sd-select" title="@options.Label">
-                    <span>@options.Label</span>
-                    <select value="@_option" disabled="@state.IsActive" @onchange="args => _option = args.Value?.ToString()">
-                        @foreach (var value in options.Values)
-                        {
-                            <option value="@value">@value</option>
-                        }
-                    </select>
-                </label>
-            }
 
             <span class="sd-status sd-status--@DashboardText.StatusCss(state)"><span class="sd-status__dot"></span>@DashboardText.Status(state)</span>
 
@@ -84,31 +58,42 @@
             <button type="button" class="sd-button" disabled="@(state.Phase != SwarmStudioPhase.Finished)" @onclick="Reset"><Icon Name="reset" /> Reset</button>
         </header>
 
-        @if (_live && LiveProvider is { } live)
+        @if (Provider is { IsConfigured: false } setup)
         {
-            <p class="sd-provider-note">@(live.UnavailableReason ?? "Live execution uses Azure resources and may incur charges. The researcher uses model knowledge, not web search.")</p>
+            <section class="sd-setup" role="status" aria-label="Configuration required">
+                <h2><Icon Name="warning" /> @setup.Name configuration required</h2>
+                <ol>
+                    @foreach (var step in setup.SetupSteps)
+                    {
+                        <li>
+                            <span>@step.Text</span>
+                            @if (step.Command is { } command)
+                            {
+                                <code>@command</code>
+                                <button type="button" class="sd-icon-button" aria-label="@($"Copy {command}")" title="Copy" @onclick="() => CopyCommand(command)"><Icon Name="copy" /></button>
+                            }
+                        </li>
+                    }
+                </ol>
+                <span class="sd-visually-hidden" role="status">@_copyFeedback</span>
+            </section>
         }
 
         @if (_mode != Mode.Playground)
         {
             <section class="sd-objective">
                 <span class="sd-objective__label"><Icon Name="target" /> Objective</span>
-                <span class="sd-objective__text">@(state.SubmittedObjective ?? Prompt(state))</span>
-                @if (!_live && !_custom && state.Scenario.ObjectiveNote is { } note)
-                {
-                    <span class="sd-objective__note">@note</span>
-                }
+                <span class="sd-objective__text">@(state.SubmittedObjective ?? Prompt())</span>
             </section>
         }
 
         <main class="sd-main">
             @if (_mode == Mode.Playground)
             {
-                <PlaygroundView State="state" Scenarios="Scenarios" OnSelectScenario="SelectScenario"
-                                Prompt="@Prompt(state)" PromptChanged="EditPrompt" Live="_live" Custom="_custom"
-                                LiveProviderName="@LiveProvider?.Name" OnCustom="SelectCustom" OnLive="SwitchToLive"
-                                OnRestore="RestoreTemplate"
-                                OnCollaboration="ShowPresentation" OnConversation="ShowDeveloper" />
+                <PlaygroundView State="state" Templates="_templates" Selected="_selected" OnSelectTemplate="SelectTemplate"
+                                Prompt="@Prompt()" PromptChanged="EditPrompt" OnCustom="SelectCustom"
+                                CanRestore="@(_selected is { } template && Prompt() != template.Objective)" OnRestore="RestoreTemplate"
+                                Note="@Provider?.Note" OnCollaboration="ShowPresentation" OnConversation="ShowDeveloper" />
             }
             else if (_mode == Mode.Developer)
             {
@@ -127,7 +112,7 @@
             <FinalResult @key="state.RunId" State="state" />
         }
 
-        <TelemetryBar State="state" Now="Now" Live="_live" />
+        <TelemetryBar State="state" Now="Now" />
     </div>
 }
 
@@ -137,18 +122,21 @@
     private DotNetObjectReference<SwarmStudioDashboard>? _self;
     private enum Mode { Playground, Presentation, Developer }
     private Mode _mode;
-    private string? _option;
     private string? _selectedAgent;
     private Guid? _selectedMessage;
-    private bool _live;
-    private bool _custom;
+    private IReadOnlyList<SwarmObjectiveTemplate> _templates = [];
+    // Null selects Custom, which starts blank. Edits are kept per template until restored.
+    private SwarmObjectiveTemplate? _selected;
     private string _customPrompt = "";
-    private readonly Dictionary<SwarmStudioScenario, string> _edits = new(ReferenceEqualityComparer.Instance);
+    private string? _copyFeedback;
+    private readonly Dictionary<SwarmObjectiveTemplate, string> _edits = new(ReferenceEqualityComparer.Instance);
 
-    [Parameter] public SwarmStudioScenario Scenario { get; set; } = default!;
-    /// <summary>Optional Playground templates, in display order. The first is selected initially.</summary>
-    [Parameter] public IReadOnlyList<SwarmStudioScenario> Scenarios { get; set; } = [];
-    [Parameter] public SwarmStudioLiveProvider? LiveProvider { get; set; }
+    /// <summary>The swarm to visualize: its agents, default objective and execution callback.</summary>
+    [Parameter, EditorRequired] public SwarmStudioScenario Scenario { get; set; } = default!;
+    /// <summary>Optional editable Playground objectives, in display order. The first is selected initially.</summary>
+    [Parameter] public IReadOnlyList<SwarmObjectiveTemplate> Templates { get; set; } = [];
+    /// <summary>Optional provider shown in the toolbar. Run is disabled while it reports setup steps.</summary>
+    [Parameter] public SwarmProviderInfo? Provider { get; set; }
     [Parameter] public string Title { get; set; } = "Swarm Studio";
     [Parameter] public bool StartInDeveloperMode { get; set; }
     /// <summary>Theme used until the user picks one; an explicit choice is remembered in the browser. Defaults to Dark.</summary>
@@ -162,7 +150,7 @@
 
     protected override void OnInitialized()
     {
-        _mode = StartInDeveloperMode ? Mode.Developer : Scenarios.Count > 0 ? Mode.Playground : Mode.Presentation;
+        _mode = StartInDeveloperMode ? Mode.Developer : Templates.Count > 0 ? Mode.Playground : Mode.Presentation;
         _theme = DefaultTheme;
         Session.Changed += OnSessionChanged;
         // A light clock keeps elapsed time and running activity bars current while a run is active.
@@ -177,22 +165,13 @@
 
     protected override void OnParametersSet()
     {
-        var current = Session.State?.Scenario;
-        var scenario = Scenarios.Count > 0
-            ? Scenarios.FirstOrDefault(item => ReferenceEquals(item, current)) ?? Scenarios[0]
-            : Scenario;
-        if (scenario is not null && !ReferenceEquals(current, scenario))
+        Session.Use(Scenario);
+        // Without host templates, the scenario's default objective is the single editable template.
+        var templates = Templates.Count > 0 ? Templates : [new SwarmObjectiveTemplate("Default objective", Scenario.Objective)];
+        if (!templates.SequenceEqual(_templates))
         {
-            Session.Use(scenario);
-            _option = scenario.Options?.Default;
-        }
-        else
-        {
-            _option ??= Session.State?.Option ?? scenario?.Options?.Default;
-        }
-        if (_mode == Mode.Playground && Scenarios.Count == 0)
-        {
-            ShowPresentation();
+            _templates = templates;
+            _selected = templates[0];
         }
     }
 
@@ -257,94 +236,63 @@
     private void ShowPresentation() => _mode = Mode.Presentation;
     private void ShowDeveloper() => _mode = Mode.Developer;
 
-    private void SelectScenario(SwarmStudioScenario scenario)
+    private void SelectTemplate(SwarmObjectiveTemplate template)
     {
-        if (Session.State is { IsActive: true })
+        if (Session.State is { IsActive: false })
         {
-            return;
-        }
-
-        if (_custom)
-        {
-            Reset();
-            _custom = false;
-        }
-
-        var previous = Session.State?.Scenario;
-        Session.Use(scenario);
-        if (!ReferenceEquals(previous, scenario) && ReferenceEquals(Session.State?.Scenario, scenario))
-        {
-            var options = scenario.Options;
-            _option = options is not null && _option is not null && options.Values.Contains(_option) ? _option : options?.Default;
-            _selectedAgent = null;
-            _selectedMessage = null;
-        }
-    }
-
-    private string Prompt(SwarmDashboardState state) => _custom ? _customPrompt :
-        _live ? _edits.GetValueOrDefault(state.Scenario, state.Scenario.Objective) : state.Scenario.Objective;
-
-    private void EditPrompt(string value)
-    {
-        if (Session.State is not { IsActive: false } state)
-        {
-            return;
-        }
-
-        if (_custom)
-        {
-            _customPrompt = value;
-        }
-        else if (_live)
-        {
-            _edits[state.Scenario] = value;
-        }
-    }
-
-    private void RestoreTemplate()
-    {
-        if (Session.State is { IsActive: false } state)
-        {
-            _edits.Remove(state.Scenario);
+            _selected = template;
         }
     }
 
     private void SelectCustom()
     {
-        if (!_custom && Session.State is { IsActive: false })
+        if (Session.State is { IsActive: false })
         {
-            _custom = true;
-            Reset();
+            _selected = null;
         }
     }
 
-    private void SwitchToLive() => SelectProvider(true);
-    private void ProviderChanged(ChangeEventArgs args) => SelectProvider(args.Value?.ToString() == "live");
+    private string Prompt() => _selected is { } template ? _edits.GetValueOrDefault(template, template.Objective) : _customPrompt;
 
-    private void SelectProvider(bool live)
+    private void EditPrompt(string value)
     {
-        if (_live != live && Session.State is { IsActive: false })
+        if (Session.State is not { IsActive: false })
         {
-            _live = live;
-            Reset();
-            _selectedAgent = null;
+            return;
+        }
+
+        if (_selected is { } template)
+        {
+            _edits[template] = value;
+        }
+        else
+        {
+            _customPrompt = value;
         }
     }
 
-    private bool CanRun(SwarmDashboardState state) => !state.IsActive && (_live
-        ? LiveProvider?.RunAsync is not null && !string.IsNullOrWhiteSpace(Prompt(state))
-        : !_custom);
+    private void RestoreTemplate()
+    {
+        if (Session.State is { IsActive: false } && _selected is { } template)
+        {
+            _edits.Remove(template);
+        }
+    }
+
+    private bool CanRun(SwarmDashboardState state) => DashboardText.CanRun(state, Provider, Prompt());
 
     private EventCallback RunCallback(SwarmDashboardState state) => CanRun(state) ? EventCallback.Factory.Create(this, Run) : default;
 
     private void Run()
     {
-        if (Session.State is { } state && CanRun(state) &&
-            Session.Start(_live ? null : _option, Prompt(state), _live ? LiveProvider : null))
+        if (Session.State is { } state && CanRun(state) && Session.Start(null, Prompt(), Provider))
         {
             _selectedMessage = null;
         }
     }
+
+    private async Task CopyCommand(string command) =>
+        _copyFeedback = await DashboardText.CopyAsync(JS, command) ? $"Copied {command}" : "Couldn't copy the command.";
 
     private void Reset()
     {

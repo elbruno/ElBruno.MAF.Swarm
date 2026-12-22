@@ -911,20 +911,26 @@
 
 /* Narrow screens: stack the layout and let the page scroll. */
 @media (max-width: 1100px) {
-    .sd-studio { height: auto; min-height: 100vh; grid-template-rows: auto; }
+    .sd-studio { height: auto; min-height: 100vh; grid-template-rows: auto; grid-template-columns: minmax(0, 1fr); }
     .sd-header__spacer { display: none; }
-    .sd-presentation { grid-template-columns: 1fr 1fr; gap: 12px; }
+    .sd-presentation { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
     .sd-presentation .sd-board { grid-column: 1 / -1; grid-row: 2; height: 70vh; }
     .sd-presentation__column { flex-direction: row; justify-content: space-evenly; }
     .sd-presentation__column--right { grid-row: 1; grid-column: 2; }
     .sd-route { display: none; }
-    .sd-developer { grid-template-columns: 1fr; grid-template-rows: auto; }
+    .sd-developer { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
     .sd-developer__graph { height: 440px; }
     .sd-developer__center .sd-board { height: 65vh; }
     .sd-inspector { max-height: 520px; }
 }
 
 @media (max-width: 760px) {
+    .sd-presentation { grid-template-columns: minmax(0, 1fr); }
+    .sd-presentation__column--right { grid-row: 2; grid-column: 1; }
+    .sd-presentation .sd-board { grid-row: 3; }
+    .sd-presentation .sd-agent { width: 50%; min-width: 0; }
+    .sd-presentation .sd-agent__label { min-width: 0; max-width: 100%; }
+    .sd-panel-header, .sd-doc { flex-wrap: wrap; }
     .sd-playground { height: auto; }
     .sd-playground__panels { grid-template-columns: minmax(0, 1fr); }
     .sd-playground__team ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }

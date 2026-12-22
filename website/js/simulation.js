@@ -142,6 +142,7 @@
     clearTimer();
     setPlaying(false);
     currentStep = -1;
+    status.textContent = "Ready to begin";
     if (feed) {
       feed.replaceChildren();
       const empty = document.createElement("li");

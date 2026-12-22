@@ -219,10 +219,10 @@ svg { display: block; }
 .sim-wire.inbound { stroke: var(--cp-warning); }
 .sim-wire-dot { fill: var(--cp-accent); }
 .sim-agent { position: relative; z-index: 1; width: min(100%, 240px); min-height: 94px; display: flex; align-items: center; gap: .7rem; padding: .55rem .7rem; border: 1px solid var(--cp-border); border-radius: .625rem; background: var(--cp-surface); transition: border-color .18s ease, box-shadow .18s ease, transform .18s ease; }
-.sim-agent:nth-of-type(2) { grid-column: 1; grid-row: 1; }
-.sim-agent:nth-of-type(3) { grid-column: 1; grid-row: 2; }
-.sim-agent:nth-of-type(4) { grid-column: 3; grid-row: 1; }
-.sim-agent:nth-of-type(5) { grid-column: 3; grid-row: 2; }
+.sim-agent[data-agent="coordinator"] { grid-column: 1; grid-row: 1; }
+.sim-agent[data-agent="researcher"] { grid-column: 1; grid-row: 2; }
+.sim-agent[data-agent="reviewer"] { grid-column: 3; grid-row: 1; }
+.sim-agent[data-agent="writer"] { grid-column: 3; grid-row: 2; }
 .sim-agent img { width: 64px; height: 64px; flex: 0 0 auto; object-fit: contain; }
 .sim-agent strong { display: block; font-size: .84rem; }
 .agent-state { display: inline-block; margin-top: .13rem; color: var(--cp-text-muted); font-size: .68rem; }
@@ -464,10 +464,10 @@ svg { display: block; }
   .sim-board { width: 100%; min-height: 105px; grid-column: 1/-1; grid-row: 1; clip-path: none; border-radius: .625rem; }
   .sim-board .board-task { max-width: none; }
   .sim-agent { min-height: 77px; gap: .35rem; padding: .3rem; }
-  .sim-agent:nth-of-type(2) { grid-column: 1; grid-row: 2; }
-  .sim-agent:nth-of-type(3) { grid-column: 2; grid-row: 2; }
-  .sim-agent:nth-of-type(4) { grid-column: 1; grid-row: 3; }
-  .sim-agent:nth-of-type(5) { grid-column: 2; grid-row: 3; }
+  .sim-agent[data-agent="coordinator"] { grid-column: 1; grid-row: 2; }
+  .sim-agent[data-agent="researcher"] { grid-column: 2; grid-row: 2; }
+  .sim-agent[data-agent="reviewer"] { grid-column: 1; grid-row: 3; }
+  .sim-agent[data-agent="writer"] { grid-column: 2; grid-row: 3; }
   .sim-agent img { width: 48px; height: 48px; }
   .sim-agent strong { font-size: .7rem; }
   .agent-state { font-size: .62rem; }

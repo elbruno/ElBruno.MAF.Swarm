@@ -2,11 +2,20 @@
   <PropertyGroup>
     <IsPackable>false</IsPackable>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+    <UserSecretsId>ElBruno.MAF.Swarm-Development</UserSecretsId>
   </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ElBruno.MAF.Swarm.Tests" />
+  </ItemGroup>
   <ItemGroup>
     <!-- The web sample runs the same scripted HelloSwarm scenario as the console sample. -->
     <Compile Include="..\..\01-HelloSwarm\ArticleSwarm.cs" Link="HelloSwarm\ArticleSwarm.cs" />
     <Compile Include="..\..\01-HelloSwarm\ScriptedChatClient.cs" Link="HelloSwarm\ScriptedChatClient.cs" />
+    <Compile Include="..\..\02-FoundrySwarm\ArticleAgents.cs;..\..\02-FoundrySwarm\FoundryChatClient.cs;..\..\02-FoundrySwarm\FoundryModel.cs"
+             Link="FoundrySwarm\%(Filename)%(Extension)" />
+    <PackageReference Include="Azure.AI.Projects" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\ElBruno.MAF.Swarm\ElBruno.MAF.Swarm.csproj" />

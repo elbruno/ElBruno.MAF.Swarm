@@ -6,17 +6,22 @@ using Microsoft.Extensions.AI;
 
 namespace FoundrySwarm;
 
-internal sealed record AgentUsage(int Calls, long? Input, long? Output, long? Total, TimeSpan Duration, string? Failure);
+internal sealed record AgentUsage(int Calls, long? Input, long? Output, long? Total, TimeSpan Duration, string? Failure,
+    bool UsageIncomplete);
 
 // One metering client per agent. It sits inside that agent's function-invocation loop, so tool follow-up
 // requests are counted. The shared underlying model client is owned and disposed by Program.
-internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, bool verbose) : DelegatingChatClient(sharedClient)
+internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, bool verbose,
+    Action<AgentUsage>? report = null) : DelegatingChatClient(sharedClient)
 {
     private readonly Lock _gate = new();
     private readonly UsageDetails _usage = new();
     private TimeSpan _duration;
     private int _calls;
+    private int _withCompleteUsage;
     private string? _lastFailure;
+    private TaskCompletionSource? _inFlight;
+    private bool _closed;
 
     public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
@@ -25,7 +30,14 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
         int call;
         lock (_gate)
         {
+            if (_closed)
+            {
+                throw new OperationCanceledException(cancellationToken);
+            }
+
             call = ++_calls;
+            _inFlight = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            report?.Invoke(Snapshot());
         }
 
         var clock = Stopwatch.StartNew();
@@ -34,10 +46,13 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
             var response = await base.GetResponseAsync(messages, options, cancellationToken).ConfigureAwait(false);
             lock (_gate)
             {
-                _duration += clock.Elapsed;
                 if (response.Usage is { } usage)
                 {
                     _usage.Add(usage);
+                    if (usage is { InputTokenCount: not null, OutputTokenCount: not null, TotalTokenCount: not null })
+                    {
+                        _withCompleteUsage++;
+                    }
                 }
             }
 
@@ -49,12 +64,12 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
 
             return response;
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        catch (Exception error) when (error is not OperationCanceledException ||
+            report is not null && !cancellationToken.IsCancellationRequested)
         {
             lock (_gate)
             {
-                _duration += clock.Elapsed;
-                _lastFailure = Describe(error);
+                _lastFailure = report is null ? Describe(error) : SafeFailure(error);
             }
 
             if (verbose)
@@ -62,7 +77,22 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
                 Console.WriteLine($"[{agent}] Model call #{call} | Failed | {clock.Elapsed.TotalSeconds:F1}s");
             }
 
+            if (report is not null)
+            {
+                throw new InvalidOperationException(SafeFailure(error));
+            }
+
             throw;
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _duration += clock.Elapsed;
+                report?.Invoke(Snapshot());
+                _inFlight?.TrySetResult();
+                _inFlight = null;
+            }
         }
     }
 
@@ -70,7 +100,17 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
     {
         lock (_gate)
         {
-            return new(_calls, _usage.InputTokenCount, _usage.OutputTokenCount, _usage.TotalTokenCount, _duration, _lastFailure);
+            return new(_calls, _usage.InputTokenCount, _usage.OutputTokenCount, _usage.TotalTokenCount,
+                _duration, _lastFailure, _withCompleteUsage < _calls);
+        }
+    }
+
+    public Task CloseAsync()
+    {
+        lock (_gate)
+        {
+            _closed = true;
+            return _inFlight?.Task ?? Task.CompletedTask;
         }
     }
 
@@ -80,6 +120,37 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
     }
 
     internal static string Count(long? value) => value?.ToString("N0") ?? "N/A";
+
+    internal static string SafeFailure(Exception error)
+    {
+        for (Exception? cause = error; cause is not null; cause = cause.InnerException)
+        {
+            if (cause is AuthenticationFailedException)
+            {
+                return "Azure CLI authentication failed. Run az login for the Foundry project tenant.";
+            }
+
+            if (cause is TimeoutException or OperationCanceledException)
+            {
+                return "The Foundry request timed out.";
+            }
+
+            if (cause is ClientResultException failure)
+            {
+                return failure.Status switch
+                {
+                    401 => "Foundry authentication failed. Check your az login session and tenant.",
+                    403 => "Foundry denied access. Check your inference permissions on this project.",
+                    404 => "Foundry project or deployment not found. Check the settings in setup.cs.",
+                    408 or 504 => "The Foundry request timed out.",
+                    429 => "Foundry rate limit reached. Wait or check deployment quota before another run.",
+                    _ => "Foundry rejected the request. Check that the deployment supports the Responses API and function calling."
+                };
+            }
+        }
+
+        return "Foundry execution failed. Check the deployment and its function-calling support.";
+    }
 
     private static string Describe(Exception error)
     {

@@ -15,7 +15,25 @@ public sealed record SwarmRunRequest(
     Action<SwarmEvent> OnEvent,
     Action OnModelCall,
     string? Option,
-    CancellationToken CancellationToken);
+    CancellationToken CancellationToken)
+{
+    /// <summary>The submitted objective, captured before execution starts.</summary>
+    public string Objective { get; init; } = "";
+
+    /// <summary>Replace one agent's cumulative model metrics. Report from the host's model client, not the scheduler.</summary>
+    public Action<string, SwarmModelMetrics>? ReportModelMetrics { get; init; }
+}
+
+/// <summary>Optional live execution for Playground. The host owns authentication, agents and diagnostic sanitization.</summary>
+public sealed record SwarmStudioLiveProvider(string Name, Func<SwarmRunRequest, Task<SwarmResult>>? RunAsync)
+{
+    public string? Deployment { get; init; }
+    public string? UnavailableReason { get; init; }
+}
+
+/// <summary>Logical model calls and cumulative provider-reported usage. Missing token values are never estimated.</summary>
+public sealed record SwarmModelMetrics(int Calls, long? InputTokens, long? OutputTokens, long? TotalTokens,
+    TimeSpan ModelTime, bool UsageIncomplete, string? LastError = null);
 
 /// <summary>Describes a swarm that the dashboard can run and visualize.</summary>
 public sealed record SwarmStudioScenario(

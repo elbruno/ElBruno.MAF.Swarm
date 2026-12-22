@@ -76,6 +76,7 @@
 .sd-brand__divider { width: 1px; height: 26px; background: var(--sd-border); }
 .sd-brand__mode { font-size: 19px; font-weight: 600; color: var(--sd-violet-2); white-space: nowrap; }
 .sd-header__spacer { flex: 1; }
+.sd-provider-note { margin: 0; padding: 6px 16px; color: var(--sd-text-2); font-size: 13px; overflow-wrap: anywhere; }
 
 .sd-segmented {
     display: inline-flex;
@@ -206,11 +207,15 @@
     min-width: 0;
 }
 .sd-objective__label { display: inline-flex; align-items: center; gap: 7px; color: var(--sd-violet-2); font-weight: 700; padding-right: 14px; border-right: 1px solid var(--sd-border); white-space: nowrap; }
-.sd-objective__text { font-size: 18px; font-weight: 600; min-width: 0; }
+.sd-objective__text { font-size: 18px; font-weight: 600; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 7em; overflow-y: auto; }
 .sd-objective__note { margin-left: auto; color: var(--sd-text-2); font-size: 13px; white-space: nowrap; }
 
 .sd-main { min-height: 0; }
 .sd-studio--playground { grid-template-rows: auto minmax(0, 1fr) auto; }
+@media (min-width: 1101px) {
+    .sd-studio:has(> .sd-provider-note) { grid-template-rows: auto auto auto minmax(0, 1fr) auto auto; }
+    .sd-studio--playground:has(> .sd-provider-note) { grid-template-rows: auto auto minmax(0, 1fr) auto; }
+}
 .sd-playground { height: 100%; min-width: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; }
 .sd-playground__team, .sd-playground__panel {
     min-width: 0;

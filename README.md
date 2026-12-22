@@ -45,7 +45,7 @@ flowchart LR
 | --- | --- | --- |
 | [01-HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) | Offline console collaboration through the Blackboard. Scripted model responses, no model provider required. | Not required |
 | [02-FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) | Four agents running live on Microsoft Foundry with `AzureCliCredential`, real model usage and per-agent telemetry. | Required |
-| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | Blazor Playground with three scripted objectives, launched with Aspire. | Not required |
+| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | Blazor Playground with scripted Simulation and opt-in Microsoft Foundry execution, launched with Aspire or directly. | Live only |
 
 ## Installation
 
@@ -136,11 +136,11 @@ The samples write UTF-8. If redirected output (for example `| Tee-Object`) shows
 
 ## Swarm Studio
 
-[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) visualizes a real Swarm run as it happens. The Aspire sample uses the reusable Blazor Dashboard and builds on HelloSwarm's scripted collaboration. It needs no AI service or credentials. The separate Foundry console sample does not enable live inference in Studio.
+[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) visualizes a real Swarm run as it happens. Simulation is the default and needs no AI service or credentials. Select Microsoft Foundry to opt in to live execution using the same project settings as the [console sample](#run-with-microsoft-foundry). Live runs start only when you press Run and may incur Azure charges.
 
 ### Playground
 
-Playground is the sample's default tab. Choose **Technical article**, **Comparison**, or **Talk abstract**. Each has a predefined, read-only objective and a distinct reviewed result. **Custom** is disabled in Simulation. Read, expand or copy the final Markdown, or open the conversation in Developer. All three tabs share one run.
+Playground is the sample's default tab. Choose **Technical article**, **Comparison**, or **Talk abstract**. Each has a fixed objective and reviewed result in Simulation. In Microsoft Foundry, edit or restore the template prompt, or choose **Custom**. A Custom draft prepared in Simulation carries over to Foundry; it cannot start a scripted run. Read, expand or copy the accepted Markdown, or open the conversation in Developer. All three tabs share one run.
 
 ### Presentation Mode
 
@@ -169,7 +169,7 @@ Open the `swarmstudio` endpoint from the Aspire dashboard, choose a template, an
 - Long document-like messages, such as the article drafts, appear as compact previews with **View**, **Expand**, and **Copy**. The final output and documents open in a dialog with a formatted **Preview** and the original **Markdown**.
 - Keyboard shortcuts: **F** toggles browser full screen (also available as the **Full screen** button) and **D** switches between Presentation and Developer mode. Shortcuts are ignored while typing in a field.
 
-Everything shown comes from `SwarmEvent` values emitted by the core. Telemetry reports agents, turns, messages, tasks, tool calls, and simulated model calls; tokens show N/A because scripted clients report no usage.
+The Dashboard combines Core events with host-reported model metrics. Simulation labels scripted calls and shows tokens as N/A. Live telemetry reports logical calls and available provider-reported input, output and total tokens. The Developer Inspector breaks usage and model-call time down by agent. The live Researcher uses the model's existing knowledge; it does not browse the web.
 
 ### Use the Dashboard in your app
 

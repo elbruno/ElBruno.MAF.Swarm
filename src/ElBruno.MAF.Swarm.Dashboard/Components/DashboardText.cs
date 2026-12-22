@@ -74,6 +74,12 @@ internal static class DashboardText
 
     public static string Seconds(TimeSpan time) => time.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + " s";
 
+    public static string Tokens(SwarmModelMetrics metrics) =>
+        $"{Count(metrics.InputTokens)} / {Count(metrics.OutputTokens)} / {Count(metrics.TotalTokens)}" +
+        (metrics.UsageIncomplete && (metrics.InputTokens ?? metrics.OutputTokens ?? metrics.TotalTokens) is not null ? " (partial)" : "");
+
+    private static string Count(long? value) => value?.ToString("N0") ?? "N/A";
+
     public static bool IsAddressedTo(SwarmMessage message, string agent) => message.Recipients.IsEmpty
         ? !string.Equals(message.Sender, agent, StringComparison.OrdinalIgnoreCase)
         : message.Recipients.Contains(agent, StringComparer.OrdinalIgnoreCase);

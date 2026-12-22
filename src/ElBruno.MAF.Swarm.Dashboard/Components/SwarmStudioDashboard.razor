@@ -27,12 +27,26 @@
 
             <span class="sd-header__spacer"></span>
 
-            @if (state.Scenario.IsSimulation)
+            @if (LiveProvider is { } provider)
+            {
+                <label class="sd-select">
+                    <span>Provider</span>
+                    <select value="@(_live ? "live" : "simulation")" disabled="@state.IsActive" @onchange="ProviderChanged">
+                        <option value="simulation">Simulation</option>
+                        <option value="live">@provider.Name</option>
+                    </select>
+                </label>
+                @if (_live)
+                {
+                    <span class="sd-chip sd-chip--simulation">Live @provider.Deployment</span>
+                }
+            }
+            else if (state.Scenario.IsSimulation)
             {
                 <span class="sd-chip sd-chip--simulation" title="Agents use scripted chat clients. No AI service is called."><Icon Name="flask" /> Simulation</span>
             }
 
-            @if (state.Scenario.Options is { } options)
+            @if (!_live && state.Scenario.Options is { } options)
             {
                 <label class="sd-select">
                     <span>@options.Label</span>
@@ -47,17 +61,22 @@
 
             <span class="sd-status sd-status--@DashboardText.StatusCss(state)"><span class="sd-status__dot"></span>@DashboardText.Status(state)</span>
 
-            <button type="button" class="sd-button sd-button--run" disabled="@state.IsActive" @onclick="Run"><Icon Name="play" /> Run</button>
+            <button type="button" class="sd-button sd-button--run" disabled="@(!CanRun(state))" @onclick="Run"><Icon Name="play" /> Run</button>
             <button type="button" class="sd-button sd-button--stop" disabled="@(state.Phase != SwarmStudioPhase.Running)" @onclick="Session.Stop"><Icon Name="stop" /> Stop</button>
             <button type="button" class="sd-button" disabled="@(state.Phase != SwarmStudioPhase.Finished)" @onclick="Reset"><Icon Name="reset" /> Reset</button>
         </header>
+
+        @if (_live && LiveProvider is { } live)
+        {
+            <p class="sd-provider-note">@(live.UnavailableReason ?? "Live execution uses Azure resources and may incur charges. The researcher uses model knowledge, not web search.")</p>
+        }
 
         @if (_mode != Mode.Playground)
         {
             <section class="sd-objective">
                 <span class="sd-objective__label"><Icon Name="target" /> Objective</span>
-                <span class="sd-objective__text">@state.Scenario.Objective</span>
-                @if (state.Scenario.ObjectiveNote is { } note)
+                <span class="sd-objective__text">@(state.SubmittedObjective ?? Prompt(state))</span>
+                @if (!_live && !_custom && state.Scenario.ObjectiveNote is { } note)
                 {
                     <span class="sd-objective__note">@note</span>
                 }
@@ -68,17 +87,20 @@
             @if (_mode == Mode.Playground)
             {
                 <PlaygroundView State="state" Scenarios="Scenarios" OnSelectScenario="SelectScenario"
+                                Prompt="@Prompt(state)" PromptChanged="EditPrompt" Live="_live" Custom="_custom"
+                                LiveProviderName="@LiveProvider?.Name" OnCustom="SelectCustom" OnLive="SwitchToLive"
+                                OnRestore="RestoreTemplate"
                                 OnCollaboration="ShowPresentation" OnConversation="ShowDeveloper" />
             }
             else if (_mode == Mode.Developer)
             {
                 <DeveloperView State="state" SelectedAgent="@_selectedAgent" SelectedMessage="_selectedMessage" Now="Now"
-                               OnSelectAgent="SelectAgent" OnSelectMessage="SelectMessage" OnRun="Run" />
+                               OnSelectAgent="SelectAgent" OnSelectMessage="SelectMessage" OnRun="@RunCallback(state)" />
             }
             else
             {
                 <PresentationView State="state" SelectedAgent="@_selectedAgent" SelectedMessage="_selectedMessage"
-                                  OnSelectAgent="SelectAgent" OnSelectMessage="SelectMessage" OnRun="Run" />
+                                  OnSelectAgent="SelectAgent" OnSelectMessage="SelectMessage" OnRun="@RunCallback(state)" />
             }
         </main>
 
@@ -87,7 +109,7 @@
             <FinalResult @key="state.RunId" State="state" />
         }
 
-        <TelemetryBar State="state" Now="Now" />
+        <TelemetryBar State="state" Now="Now" Live="_live" />
     </div>
 }
 
@@ -100,10 +122,15 @@
     private string? _option;
     private string? _selectedAgent;
     private Guid? _selectedMessage;
+    private bool _live;
+    private bool _custom;
+    private string _customPrompt = "";
+    private readonly Dictionary<SwarmStudioScenario, string> _edits = new(ReferenceEqualityComparer.Instance);
 
     [Parameter] public SwarmStudioScenario Scenario { get; set; } = default!;
     /// <summary>Optional Playground templates, in display order. The first is selected initially.</summary>
     [Parameter] public IReadOnlyList<SwarmStudioScenario> Scenarios { get; set; } = [];
+    [Parameter] public SwarmStudioLiveProvider? LiveProvider { get; set; }
     [Parameter] public string Title { get; set; } = "Swarm Studio";
     [Parameter] public bool StartInDeveloperMode { get; set; }
 
@@ -131,7 +158,8 @@
             : Scenario;
         if (scenario is not null && !ReferenceEquals(current, scenario))
         {
-            SelectScenario(scenario);
+            Session.Use(scenario);
+            _option = scenario.Options?.Default;
         }
         else
         {
@@ -177,6 +205,17 @@
 
     private void SelectScenario(SwarmStudioScenario scenario)
     {
+        if (Session.State is { IsActive: true })
+        {
+            return;
+        }
+
+        if (_custom)
+        {
+            Reset();
+            _custom = false;
+        }
+
         var previous = Session.State?.Scenario;
         Session.Use(scenario);
         if (!ReferenceEquals(previous, scenario) && ReferenceEquals(Session.State?.Scenario, scenario))
@@ -188,9 +227,66 @@
         }
     }
 
+    private string Prompt(SwarmDashboardState state) => _custom ? _customPrompt :
+        _live ? _edits.GetValueOrDefault(state.Scenario, state.Scenario.Objective) : state.Scenario.Objective;
+
+    private void EditPrompt(string value)
+    {
+        if (Session.State is not { IsActive: false } state)
+        {
+            return;
+        }
+
+        if (_custom)
+        {
+            _customPrompt = value;
+        }
+        else if (_live)
+        {
+            _edits[state.Scenario] = value;
+        }
+    }
+
+    private void RestoreTemplate()
+    {
+        if (Session.State is { IsActive: false } state)
+        {
+            _edits.Remove(state.Scenario);
+        }
+    }
+
+    private void SelectCustom()
+    {
+        if (!_custom && Session.State is { IsActive: false })
+        {
+            _custom = true;
+            Reset();
+        }
+    }
+
+    private void SwitchToLive() => SelectProvider(true);
+    private void ProviderChanged(ChangeEventArgs args) => SelectProvider(args.Value?.ToString() == "live");
+
+    private void SelectProvider(bool live)
+    {
+        if (_live != live && Session.State is { IsActive: false })
+        {
+            _live = live;
+            Reset();
+            _selectedAgent = null;
+        }
+    }
+
+    private bool CanRun(SwarmDashboardState state) => !state.IsActive && (_live
+        ? LiveProvider?.RunAsync is not null && !string.IsNullOrWhiteSpace(Prompt(state))
+        : !_custom);
+
+    private EventCallback RunCallback(SwarmDashboardState state) => CanRun(state) ? EventCallback.Factory.Create(this, Run) : default;
+
     private void Run()
     {
-        if (Session.Start(_option))
+        if (Session.State is { } state && CanRun(state) &&
+            Session.Start(_live ? null : _option, Prompt(state), _live ? LiveProvider : null))
         {
             _selectedMessage = null;
         }

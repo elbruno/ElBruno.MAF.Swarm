@@ -13,6 +13,7 @@ public sealed record SwarmAgentView(
     string? Error)
 {
     public string Name => Profile.Name;
+    public SwarmModelMetrics? ModelMetrics { get; init; }
 }
 
 /// <summary>A period during which an agent was running a turn.</summary>
@@ -40,6 +41,34 @@ public sealed record SwarmDashboardState
     public int ToolInvocations { get; init; }
     public int FailedToolInvocations { get; init; }
     public int ModelCalls { get; init; }
+    public string? SubmittedObjective { get; init; }
+    public string? ProviderName { get; init; }
+    public string? Deployment { get; init; }
+
+    internal SwarmDashboardState WithModelMetrics(string name, SwarmModelMetrics metrics) =>
+        UpdateAgent(name, agent => agent with { ModelMetrics = metrics });
+
+    internal SwarmModelMetrics AggregateModelMetrics()
+    {
+        var metrics = Agents.Select(agent => agent.ModelMetrics).OfType<SwarmModelMetrics>().ToArray();
+        return new(metrics.Sum(item => item.Calls),
+            Sum(metrics.Select(item => item.InputTokens)), Sum(metrics.Select(item => item.OutputTokens)),
+            Sum(metrics.Select(item => item.TotalTokens)), TimeSpan.Zero, metrics.Any(item => item.UsageIncomplete));
+    }
+
+    private static long? Sum(IEnumerable<long?> values)
+    {
+        long? total = null;
+        foreach (var value in values)
+        {
+            if (value is { } count)
+            {
+                total = total.GetValueOrDefault() + count;
+            }
+        }
+
+        return total;
+    }
 
     public static SwarmDashboardState Create(SwarmStudioScenario scenario) => new()
     {

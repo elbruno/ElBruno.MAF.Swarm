@@ -26,7 +26,7 @@
                 <div class="sd-template-grid" role="group" aria-label="Objective templates">
                     @foreach (var (scenario, index) in Scenarios.Select((scenario, index) => (scenario, index)))
                     {
-                        var selected = ReferenceEquals(scenario, State.Scenario);
+                        var selected = !Custom && ReferenceEquals(scenario, State.Scenario);
                         <button @key="scenario" type="button" class="sd-button sd-template" aria-pressed="@(selected ? "true" : "false")"
                                 disabled="@State.IsActive" @onclick="() => OnSelectScenario.InvokeAsync(scenario)">
                             <Icon Name="@(scenario.TemplateIcon ?? "article")" />
@@ -37,20 +37,29 @@
                             }
                         </button>
                     }
-                    @if (State.Scenario.IsSimulation)
+                    @if (LiveProviderName is not null || State.Scenario.IsSimulation)
                     {
-                        <button type="button" class="sd-button sd-template" disabled aria-describedby="sd-custom-note">
+                        <button type="button" class="sd-button sd-template" disabled="@(LiveProviderName is null || State.IsActive)"
+                                aria-pressed="@(Custom ? "true" : "false")" @onclick="OnCustom">
                             <Icon Name="add" /><span>Custom</span>
                         </button>
                     }
                 </div>
                 <label class="sd-playground__prompt">Prompt
-                    <textarea readonly rows="4" aria-describedby="sd-prompt-note">@State.Scenario.Objective</textarea>
+                    <textarea value="@Prompt" @oninput="OnPromptInput"
+                              readonly="@(State.IsActive || !Live && !Custom)" rows="4" aria-describedby="sd-prompt-note"
+                              placeholder="Describe what you want your swarm to accomplish..."></textarea>
                 </label>
-                <p id="sd-prompt-note" class="sd-muted">@(State.Scenario.IsSimulation ? "Simulation uses predefined objectives and scripted agents." : State.Scenario.ObjectiveNote ?? "This objective is supplied by the host.")</p>
-                @if (State.Scenario.IsSimulation)
+                <p id="sd-prompt-note" class="sd-muted">@(Live ? "Your submitted prompt is fixed for the duration of a run." :
+                    Custom ? "Custom objectives require a live AI provider." :
+                    State.Scenario.ObjectiveNote ?? "This objective is supplied by the host.")</p>
+                @if (Custom && !Live)
                 {
-                    <p id="sd-custom-note" class="sd-muted">Custom prompts require a live provider.</p>
+                    <button type="button" class="sd-button" @onclick="OnLive">Switch to @LiveProviderName</button>
+                }
+                else if (Live && !Custom)
+                {
+                    <button type="button" class="sd-button" disabled="@(State.IsActive || Prompt == State.Scenario.Objective)" @onclick="OnRestore">Restore template</button>
                 }
             </div>
         </section>
@@ -72,6 +81,7 @@
                 </div>
                 <footer>
                     <button type="button" class="sd-link-button" @onclick="OnConversation">View conversation <span aria-hidden="true">&rarr;</span></button>
+                    <button type="button" class="sd-link-button" @onclick="OnCollaboration">View collaboration <span aria-hidden="true">&rarr;</span></button>
                     <span role="status">@_copyFeedback</span>
                 </footer>
                 <dialog @ref="_dialog" class="sd-dialog sd-playground__dialog" aria-label="Expanded final result">
@@ -128,10 +138,20 @@
     [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
     [Parameter, EditorRequired] public IReadOnlyList<SwarmStudioScenario> Scenarios { get; set; } = [];
     [Parameter] public EventCallback<SwarmStudioScenario> OnSelectScenario { get; set; }
+    [Parameter] public string Prompt { get; set; } = "";
+    [Parameter] public EventCallback<string> PromptChanged { get; set; }
+    [Parameter] public bool Live { get; set; }
+    [Parameter] public bool Custom { get; set; }
+    [Parameter] public string? LiveProviderName { get; set; }
+    [Parameter] public EventCallback OnCustom { get; set; }
+    [Parameter] public EventCallback OnLive { get; set; }
+    [Parameter] public EventCallback OnRestore { get; set; }
     [Parameter] public EventCallback OnCollaboration { get; set; }
     [Parameter] public EventCallback OnConversation { get; set; }
 
     private string? Output => State is { Phase: SwarmStudioPhase.Finished, Status: SwarmRunStatus.Completed } ? State.Output : null;
+
+    private Task OnPromptInput(ChangeEventArgs args) => PromptChanged.InvokeAsync(args.Value?.ToString() ?? "");
 
     protected override void OnParametersSet()
     {

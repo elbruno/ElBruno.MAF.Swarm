@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using Azure.AI.Projects;
-using Azure.Identity;
 using ElBruno.MAF.Swarm;
 using FoundrySwarm;
 using Microsoft.Extensions.AI;
@@ -32,7 +30,7 @@ if (string.IsNullOrWhiteSpace(endpointSetting) || string.IsNullOrWhiteSpace(depl
     return 2;
 }
 
-if (!IsProjectEndpoint(endpointSetting, out var endpoint))
+if (!FoundryModel.IsProjectEndpoint(endpointSetting, out var endpoint))
 {
     Console.Error.WriteLine("Invalid Foundry:Endpoint. Use the Microsoft Foundry project endpoint: https://<resource>.services.ai.azure.com/api/projects/<project>.");
     return 2;
@@ -45,15 +43,9 @@ if (string.IsNullOrWhiteSpace(objective))
     objective = defaultObjective;
 }
 
-var options = new SwarmOptions { MaxConcurrency = 2, MaxTurns = 30, Timeout = TimeSpan.FromMinutes(5) };
-const int maxToolIterations = 8;
-var credential = new AzureCliCredential();
-var project = new AIProjectClient(endpoint, credential);
-// The project-scoped Responses client accepts a Foundry project endpoint as-is; both APIs are marked experimental.
-// AsIChatClient must receive the deployment because the adapter sets the request "model" from its own default.
-#pragma warning disable AAIP002, OPENAI001
-using var model = project.ProjectOpenAIClient.GetProjectResponsesClient().AsIChatClient(deployment);
-#pragma warning restore AAIP002, OPENAI001
+var options = FoundryModel.RunOptions;
+const int maxToolIterations = FoundryModel.MaxToolIterations;
+using var model = FoundryModel.Create(endpoint, deployment);
 // Each agent shares the model client through its own meter, placed inside its own tool-invocation loop.
 var meters = new Dictionary<string, FoundryChatClient>();
 var swarm = ArticleAgents.Build(name => new FunctionInvokingChatClient(meters[name] = new FoundryChatClient(model, name, verbose))
@@ -205,12 +197,6 @@ static string Count(long? value) => FoundryChatClient.Count(value);
 static long? Sum(IEnumerable<long?> values) => values.Any(value => value.HasValue) ? values.Sum(value => value ?? 0) : null;
 
 static string Normalize(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-
-// Mirrors setup.cs: an absolute HTTPS URI ending in /api/projects/<project>.
-static bool IsProjectEndpoint(string value, out Uri endpoint) =>
-    Uri.TryCreate(value, UriKind.Absolute, out endpoint!) && endpoint.Scheme == Uri.UriSchemeHttps &&
-    endpoint.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) is [.., var api, var projects, _] &&
-    api.Equals("api", StringComparison.OrdinalIgnoreCase) && projects.Equals("projects", StringComparison.OrdinalIgnoreCase);
 
 static string Preview(string content)
 {

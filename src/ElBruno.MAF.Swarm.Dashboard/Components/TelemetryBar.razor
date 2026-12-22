@@ -8,14 +8,26 @@
     <span class="sd-telemetry__item"><span>Messages</span><strong>@State.Messages.Count</strong></span>
     <span class="sd-telemetry__item"><span>Tasks</span><strong>@State.CompletedTasks / @State.Tasks.Length</strong></span>
     <span class="sd-telemetry__item"><span>Tool calls</span><strong>@State.ToolInvocations</strong>@if (State.FailedToolInvocations > 0) {<em class="sd-text--failed">(@State.FailedToolInvocations failed)</em>}</span>
-    <span class="sd-telemetry__item" title="@(State.Scenario.IsSimulation ? "Calls to the scripted chat clients. No real model inference is performed." : "Logical model calls reported by the host.")">
-        <span>@(State.Scenario.IsSimulation ? "Simulated model calls" : "Model calls")</span><strong>@State.ModelCalls</strong>
+    <span class="sd-telemetry__item" title="@(Simulated ? "Calls to scripted chat clients. No AI inference." : "Logical model calls; HTTP retries are not counted.")">
+        <span>@(Simulated ? "Simulated model calls" : "Model calls")</span><strong>@(Live ? usage.Calls : State.ModelCalls)</strong>
     </span>
-    <span class="sd-telemetry__item" title="@(State.Scenario.IsSimulation ? "Simulated models do not report token usage." : "Token usage is not reported to the dashboard yet.")"><span>Tokens</span><strong>N/A</strong></span>
+    @if (Live && usage is { } model && (model.InputTokens is not null || model.OutputTokens is not null || model.TotalTokens is not null))
+    {
+        <span class="sd-telemetry__item" title="Input / output / total, as reported by the provider">
+            <span>Tokens (in/out/total)</span><strong>@DashboardText.Tokens(model)</strong>
+        </span>
+    }
+    else
+    {
+        <span class="sd-telemetry__item"><span>Tokens</span><strong>N/A</strong></span>
+    }
     <span class="sd-telemetry__item sd-telemetry__elapsed"><Icon Name="clock" /><strong>@DashboardText.Clock(State.Elapsed(Now))</strong></span>
 </footer>
 
 @code {
     [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
     [Parameter] public DateTimeOffset Now { get; set; }
+    [Parameter] public bool Live { get; set; }
+    private bool Simulated => !Live && State.Scenario.IsSimulation;
+    private SwarmModelMetrics usage => State.AggregateModelMetrics();
 }

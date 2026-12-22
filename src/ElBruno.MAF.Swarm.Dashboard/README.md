@@ -37,7 +37,7 @@ Import `ElBruno.MAF.Swarm.Dashboard` and `ElBruno.MAF.Swarm.Dashboard.Components
 
 Supply a `SwarmStudioScenario` with an objective, agent profiles, and a run delegate that passes `request.OnEvent` and `request.CancellationToken` to `Swarm.RunAsync`. Set an optional avatar URL per profile, or use `SwarmDashboardImages` for the bundled bee avatars. The component imports its own JavaScript. No assets need to be copied into the host.
 
-See the [offline Swarm Studio host](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) for a complete example. Runs are scoped to a browser circuit and are not persisted. Aspire and a model provider are optional host choices, not Dashboard dependencies.
+See the [Swarm Studio host](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) for a complete example. Runs are scoped to a browser circuit and are not persisted. Aspire and a model provider are optional host choices, not Dashboard dependencies.
 
 ## Offer Playground templates
 
@@ -73,4 +73,19 @@ The current source adds optional `Scenarios` support; this is not in the publish
 }
 ```
 
-Set `IsSimulation = true` only for scripted providers. The Dashboard always shows the host-supplied objective as read-only, and marks Custom unavailable in Simulation. The existing `Scenario` parameter still opens Presentation (or Developer with `StartInDeveloperMode`). No provider, scenario registry, or storage is built into the Dashboard.
+Set `IsSimulation = true` only for scripted providers. Scripted template objectives are read-only. The existing `Scenario` parameter still opens Presentation (or Developer with `StartInDeveloperMode`).
+
+## Opt in to live prompts (source only)
+
+Pass one optional `LiveProvider` when you supply Playground templates. Nothing runs when the user selects it. Your delegate builds a fresh Swarm with the same agent names as the templates and uses the immutable `request.Objective`:
+
+```razor
+<SwarmStudioDashboard Scenarios="Templates" LiveProvider="Live" />
+
+@code {
+    private SwarmStudioLiveProvider Live => new("My provider", request =>
+        BuildMySwarm().RunAsync(request.Objective, request.OnEvent, request.CancellationToken));
+}
+```
+
+In the example, `BuildMySwarm` is host code. Sanitize events, errors and diagnostics before handing them to the Dashboard. A provider with a null delegate and an `UnavailableReason` explains missing configuration without affecting Simulation. The host can optionally call `request.ReportModelMetrics` with an agent name and cumulative `SwarmModelMetrics` snapshot; each snapshot replaces the previous one for that agent. Use null for missing token counts rather than estimating them. The Dashboard neither constructs providers nor acquires credentials.

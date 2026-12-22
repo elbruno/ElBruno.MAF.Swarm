@@ -33,40 +33,49 @@ public sealed class SwarmStudioSession : IDisposable
     }
 
     /// <summary>Starts a new run with fresh state. Returns false when no scenario is selected or a run is already active.</summary>
-    public bool Start(string? option = null)
+    public bool Start(string? option = null) => Start(option, null, null);
+
+    internal bool Start(string? option, string? objective, SwarmStudioLiveProvider? provider)
     {
         SwarmRunRequest request;
         SwarmStudioScenario scenario;
         int generation;
         lock (_gate)
         {
-            if (State is null || State.IsActive)
+            if (State is null || State.IsActive ||
+                (provider is not null && (provider.RunAsync is null || string.IsNullOrWhiteSpace(objective))))
             {
                 return false;
             }
 
             generation = ++_generation;
-            // The previous source is not disposed: a run that is still unwinding may hold registrations on its token.
             _stop = new CancellationTokenSource();
             scenario = State.Scenario;
             State = SwarmDashboardState.Create(scenario) with
             {
                 Phase = SwarmStudioPhase.Running,
                 Option = option,
+                SubmittedObjective = objective ?? scenario.Objective,
+                ProviderName = provider?.Name,
+                Deployment = provider?.Deployment,
                 StartedAt = DateTimeOffset.UtcNow
             };
             request = new SwarmRunRequest(
                 evt => Update(generation, state => evt.Kind == SwarmEventKind.SwarmFinished
-                    ? state.Apply(evt) with { Phase = state.Phase }
+                    ? state with { FinishedAt = evt.Timestamp }
                     : state.Apply(evt)),
                 () => Update(generation, state => state with { ModelCalls = state.ModelCalls + 1 }),
                 option,
-                _stop.Token);
+                _stop.Token)
+            {
+                Objective = State.SubmittedObjective!,
+                ReportModelMetrics = (agent, metrics) => Update(generation, state => state.WithModelMetrics(agent, metrics))
+            };
         }
 
         Changed?.Invoke();
         // Run away from the caller's synchronization context so the scheduler never waits for the UI.
-        _ = Task.Run(() => RunAsync(scenario, request, generation));
+        _ = Task.Run(() => RunAsync(provider?.RunAsync ?? scenario.RunAsync, request, generation));
         return true;
     }
 
@@ -116,11 +125,11 @@ public sealed class SwarmStudioSession : IDisposable
         _stop?.Cancel();
     }
 
-    private async Task RunAsync(SwarmStudioScenario scenario, SwarmRunRequest request, int generation)
+    private async Task RunAsync(Func<SwarmRunRequest, Task<SwarmResult>> run, SwarmRunRequest request, int generation)
     {
         try
         {
-            var result = await scenario.RunAsync(request).ConfigureAwait(false);
+            var result = await run(request).ConfigureAwait(false);
             // The delegate still owns execution after its last event. Keep Start and Use gated until it returns.
             var error = result.Status == SwarmRunStatus.Failed ? string.Join("; ", result.Errors) : null;
             Update(generation, state => state.Finish(result.Status, string.IsNullOrEmpty(error) ? null : error, state.FinishedAt ?? DateTimeOffset.UtcNow)

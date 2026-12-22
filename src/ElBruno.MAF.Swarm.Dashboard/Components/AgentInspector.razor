@@ -41,6 +41,14 @@
                 <dt>Addressed to it</dt><dd>@addressed <span class="sd-muted">+ @broadcasts broadcast</span></dd>
                 <dt>Tool invocations</dt><dd>@agent.ToolCalls</dd>
                 <dt>Owned tasks</dt><dd>@current.Length current, @(owned.Length - current.Length) completed</dd>
+                @if (State.ProviderName is { } provider)
+                {
+                    var model = agent.ModelMetrics;
+                    <dt>Provider</dt><dd>@provider @State.Deployment</dd>
+                    <dt>Model calls</dt><dd>@(model?.Calls ?? 0)</dd>
+                    <dt>Tokens (in/out/total)</dt><dd>@(model is null ? "N/A" : DashboardText.Tokens(model))</dd>
+                    <dt title="Cumulative call time can overlap across agents">Model time</dt><dd>@DashboardText.Seconds(model?.ModelTime ?? TimeSpan.Zero)</dd>
+                }
             </dl>
             @foreach (var task in current)
             {
@@ -50,7 +58,8 @@
                 </div>
             }
             @Preview("Last published message", published)
-            @Preview("Last message addressed to it", received)            @if (agent.Error is { } error)
+            @Preview("Last message addressed to it", received)
+            @if ((agent.ModelMetrics?.LastError ?? agent.Error) is { } error)
             {
                 <div class="sd-inspector__error"><strong>Error</strong> @error</div>
             }

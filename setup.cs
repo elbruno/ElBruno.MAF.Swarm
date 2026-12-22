@@ -16,7 +16,11 @@ Setting[] settings =
 ];
 
 // Projects that read these settings. Each one must declare <UserSecretsId>ElBruno.MAF.Swarm-Development</UserSecretsId>.
-string[] projects = [Path.Combine("samples", "02-FoundrySwarm", "FoundrySwarm.csproj")];
+string[] projects =
+[
+    Path.Combine("samples", "02-FoundrySwarm", "FoundrySwarm.csproj"),
+    Path.Combine("samples", "03-SwarmStudio", "SwarmStudio.Web", "SwarmStudio.Web.csproj"),
+];
 
 Console.CancelKeyPress += (_, e) =>
 {
@@ -70,7 +74,7 @@ foreach (var setting in settings)
     current.TryGetValue(setting.Key, out var existing);
     Console.WriteLine();
     Console.WriteLine(setting.Label);
-    Console.WriteLine($"Current value: {(string.IsNullOrEmpty(existing) ? "(not configured)" : existing)}");
+    Console.WriteLine(string.IsNullOrEmpty(existing) ? "(not configured)" : "(configured)");
 
     while (true)
     {
@@ -153,12 +157,13 @@ static string RunUserSecrets(params string[] arguments)
     }
 
     using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start 'dotnet user-secrets'.");
-    var errors = process.StandardError.ReadToEndAsync();
+    var drain = process.StandardError.ReadToEndAsync();
     var output = process.StandardOutput.ReadToEnd();
     process.WaitForExit();
+    _ = drain.GetAwaiter().GetResult();
     if (process.ExitCode != 0)
     {
-        throw new InvalidOperationException($"'dotnet user-secrets {arguments[0]}' exited with code {process.ExitCode}. {errors.Result}{output}".Trim());
+        throw new InvalidOperationException($"'dotnet user-secrets {arguments[0]}' exited with code {process.ExitCode}.");
     }
 
     return output;

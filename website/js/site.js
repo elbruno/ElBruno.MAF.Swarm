@@ -136,6 +136,7 @@
       if (!mode || !screenshot) return;
       screenshot.src = mode.src;
       screenshot.alt = mode.alt;
+      document.querySelector("[data-image-viewer]")?.setAttribute("aria-label", "Enlarge Swarm Studio " + (button.dataset.studioMode === "developer" ? "Developer" : "Presentation") + " Mode screenshot");
       studioDescription.textContent = mode.description;
       studioCaption.textContent = mode.caption;
       document.querySelectorAll("[data-studio-mode]").forEach((choice) =>

@@ -192,8 +192,17 @@
         </div>
         <div class="simulation-shell">
           <div class="simulation-topline">
-            <div><span class="live-indicator"></span><strong>Article team</strong><span class="simulation-label">Interactive simulation</span><span class="task-count" id="task-count">Tasks 0/2 complete</span></div>
+            <div><span class="live-indicator"></span><strong>Article team</strong><span class="simulation-label">Scripted simulation · No AI calls</span><span class="task-count" id="task-count">Tasks 0/2 complete</span></div>
             <p id="simulation-status" aria-live="polite">Ready to begin</p>
+          </div>
+          <p class="simulation-objective"><strong>Objective:</strong> Create a short technical article about building AI applications with .NET.</p>
+          <div class="simulation-controls" role="group" aria-label="Simulation controls">
+            <div><button class="button button-primary control-play" id="play-simulation" type="button"><span aria-hidden="true">▶</span> Play</button><button class="button button-secondary" id="pause-simulation" type="button" disabled><span aria-hidden="true">Ⅱ</span> Pause</button><button class="button button-secondary" id="next-simulation" type="button">Next step <span aria-hidden="true">→</span></button><button class="button button-quiet" id="restart-simulation" type="button">Restart</button></div>
+            <div><label for="simulation-speed">Speed</label><select id="simulation-speed"><option value="slow">Slow</option><option value="normal" selected>Normal</option><option value="fast">Fast</option></select><button class="button button-secondary" id="fullscreen-simulation" type="button" aria-pressed="false">Full screen</button><button class="button button-primary" id="view-result" type="button" hidden>View final result</button></div>
+          </div>
+          <div class="simulation-meta">
+            <div class="step-info"><span id="step-counter">Step 0 of 13</span><strong id="step-title">Ready when you are</strong><p id="step-description">Start the simulation to see how agents share work through the Blackboard.</p></div>
+            <div class="step-progress" aria-label="Simulation progress"><span id="step-progress"></span></div>
           </div>
           <div class="simulation-diagram" id="simulation-diagram">
             <svg class="simulation-wires" aria-hidden="true"></svg>
@@ -203,14 +212,11 @@
             <article class="sim-agent" data-agent="reviewer"><img src="assets/images/bee-reviewer.png" width="76" height="76" alt=""><div><strong>Reviewer</strong><span class="agent-state">Waiting</span></div></article>
             <article class="sim-agent" data-agent="writer"><img src="assets/images/bee-writer.png" width="76" height="76" alt=""><div><strong>Writer</strong><span class="agent-state">Waiting</span></div></article>
           </div>
-          <div class="simulation-meta">
-            <div class="step-info"><span id="step-counter">Step 0 of 13</span><strong id="step-title">Ready when you are</strong><p id="step-description">Start the simulation to see how agents share work through the Blackboard.</p></div>
-            <div class="step-progress" aria-label="Simulation progress"><span id="step-progress"></span></div>
-          </div>
           <div class="simulation-lower">
             <div class="message-panel">
-              <h3>Blackboard messages</h3>
-              <ol id="message-feed" aria-live="polite" aria-relevant="additions text"><li class="feed-empty">Messages will appear as the simulation advances.</li></ol>
+              <h3>Current message</h3>
+              <p id="current-message" aria-live="polite">Messages will appear as the simulation advances.</p>
+              <details><summary>Message history</summary><ol id="message-feed"><li class="feed-empty">Messages will appear as the simulation advances.</li></ol></details>
             </div>
             <div class="message-detail" aria-live="polite">
               <span class="detail-type" id="message-type">No message yet</span>
@@ -219,11 +225,19 @@
               <p><span>Task</span><strong id="message-task">—</strong></p>
             </div>
           </div>
-          <div class="simulation-controls" role="group" aria-label="Simulation controls">
-            <div><button class="button button-primary control-play" id="play-simulation" type="button"><span aria-hidden="true">▶</span> Play</button><button class="button button-secondary" id="pause-simulation" type="button" disabled><span aria-hidden="true">Ⅱ</span> Pause</button></div>
-            <div><button class="button button-secondary" id="next-simulation" type="button">Next step <span aria-hidden="true">→</span></button><button class="button button-quiet" id="restart-simulation" type="button">Restart</button></div>
-          </div>
           <p class="simulation-disclaimer">Illustrative scripted events only. The real runtime supports live agents and emits its own public execution events.</p>
+          <dialog class="result-dialog" id="result-dialog" aria-labelledby="result-title">
+            <h3 id="result-title">Approved HelloSwarm sample article</h3>
+            <p><strong>Objective:</strong> Create a short technical article about building AI applications with .NET.</p>
+            <pre id="result-markdown"># Building AI applications with .NET
+
+Start with `IChatClient` from Microsoft.Extensions.AI. It gives your app a common interface for local and cloud chat models.
+
+Add Microsoft Agent Framework when your app needs agents that keep conversation state or invoke tools. For example, wrap your chat client in a `ChatClientAgent` and give it a `GetProductDetails` tool. The model can request a lookup, and your .NET code runs the tool and returns the result.
+
+Use an offline chat client to test the flow before connecting to a model provider.</pre>
+            <div class="result-actions"><button class="button button-primary" id="copy-result" type="button">Copy Markdown</button><button class="button button-secondary" id="close-result" type="button">Close</button><span id="result-copy-status" role="status"></span></div>
+          </dialog>
         </div>
       </div>
     </section>

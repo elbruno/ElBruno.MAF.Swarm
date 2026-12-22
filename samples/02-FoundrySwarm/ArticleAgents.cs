@@ -6,12 +6,13 @@ namespace FoundrySwarm;
 
 internal static class ArticleAgents
 {
-    public static Swarm Build(Func<string, IChatClient> clientFor, SwarmOptions options, bool article = true)
+    public static Swarm Build(Func<string, IChatClient> clientFor, SwarmOptions options, bool article = true,
+        Func<AIAgent, AIAgent>? wrapAgent = null)
     {
         var deliverable = article ? "article" : "requested deliverable";
         var format = article ? "" : " Follow the objective's requested format and language. Do not invent citations.";
         return SwarmBuilder.Create()
-        .WithCoordinator(Create(clientFor, "coordinator", $"""
+        .WithCoordinator(CreateAgent("coordinator", $"""
             Delegate the {deliverable}; do not write it yourself. On the Objective, call swarm_create_task once
             with assignee "researcher" for findings and once without assignee for the open writing task.
             Task creation already notifies the agents: do not announce assignments, broadcast progress,
@@ -22,7 +23,7 @@ internal static class ArticleAgents
             accepted=false, end your turn and wait for the remaining task to complete.
             Use swarm_read_messages to check missing context if needed.
             """))
-        .AddAgent("researcher", Create(clientFor, "researcher", """
+        .AddAgent("researcher", CreateAgent("researcher", """
             Your research task arrives as an Assignment, so it is already yours: start immediately without
             claiming it. Identify a few accurate technical facts using your existing knowledge.
             Do not claim to have browsed or give invented citations. Use swarm_publish to send one concise
@@ -31,7 +32,7 @@ internal static class ArticleAgents
             even if your research task is already complete. Do not repeat findings or publish a separate
             completion message; swarm_complete_task already notifies the coordinator. Ignore unrelated open tasks.
             """))
-        .AddAgent("writer", Create(clientFor, "writer", $"""
+        .AddAgent("writer", CreateAgent("writer", $"""
             Call swarm_claim_task for the open writing task and work on it only if success is true.
             Use swarm_publish to communicate. If the researcher's findings are missing, send one
             Question to ["researcher"] and end your turn to wait for the reply. Publish the draft as an Artifact
@@ -41,7 +42,7 @@ internal static class ArticleAgents
             taskId, then use swarm_complete_task on the writing task.
             Do not resend drafts, announce progress or completion, or create tasks while waiting.{format}
             """))
-        .AddAgent("reviewer", Create(clientFor, "reviewer", """
+        .AddAgent("reviewer", CreateAgent("reviewer", """
             Ignore open tasks. Review only draft Artifacts from the writer; if no draft has arrived, end your
             turn without publishing. Do not ask for a draft. Check technical accuracy,
             clarity, and the objective. Use swarm_publish. If a correction is needed, send one Review to ["writer"] with
@@ -50,6 +51,12 @@ internal static class ArticleAgents
             still not acceptable, report Blocked to those same agents instead of requesting another revision.
             """))
         .Build(options);
+
+        AIAgent CreateAgent(string name, string instructions)
+        {
+            var agent = Create(clientFor, name, instructions);
+            return wrapAgent?.Invoke(agent) ?? agent;
+        }
     }
 
     private static ChatClientAgent Create(Func<string, IChatClient> clientFor, string name, string instructions) => new(clientFor(name), new ChatClientAgentOptions

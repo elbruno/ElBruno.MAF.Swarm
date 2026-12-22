@@ -2,13 +2,12 @@ using ElBruno.MAF.Swarm;
 using ElBruno.MAF.Swarm.Dashboard;
 using FoundrySwarm;
 using Microsoft.Extensions.AI;
-using OpenTelemetry;
 
 namespace SwarmStudio.Web;
 
 internal static class StudioFoundry
 {
-    public static SwarmStudioLiveProvider Configure(IConfiguration configuration)
+    public static SwarmStudioLiveProvider Configure(IConfiguration configuration, bool enableSensitiveData = false)
     {
         var endpointSetting = configuration["Foundry:Endpoint"]?.Trim();
         var deployment = configuration["Foundry:Deployment"]?.Trim();
@@ -21,24 +20,35 @@ internal static class StudioFoundry
             };
         }
 
-        return new("Microsoft Foundry", request => RunAsync(endpoint, deployment, request)) { Deployment = deployment };
+        return new("Microsoft Foundry", request => RunAsync(endpoint, deployment, request, enableSensitiveData)) { Deployment = deployment };
     }
 
-    private static async Task<SwarmResult> RunAsync(Uri endpoint, string deployment, SwarmRunRequest request)
+    private static async Task<SwarmResult> RunAsync(Uri endpoint, string deployment, SwarmRunRequest request, bool enableSensitiveData)
     {
         try
         {
-            // Studio reports sanitized diagnostics and usage, not provider URLs in outgoing HTTP traces.
-            using var suppression = SuppressInstrumentationScope.Begin();
             using var model = FoundryModel.Create(endpoint, deployment);
             var meters = new Dictionary<string, FoundryChatClient>(StringComparer.OrdinalIgnoreCase);
-            var swarm = ArticleAgents.Build(name => new FunctionInvokingChatClient(
-                meters[name] = new FoundryChatClient(model, name, verbose: false, report: usage =>
-                    request.ReportModelMetrics?.Invoke(name, new(usage.Calls, usage.Input, usage.Output, usage.Total,
-                        usage.Duration, usage.UsageIncomplete, usage.Failure))))
+            var telemetry = new List<IDisposable>();
+            var swarm = ArticleAgents.Build(name =>
             {
-                MaximumIterationsPerRequest = FoundryModel.MaxToolIterations
-            }, FoundryModel.RunOptions, article: false);
+                var meter = meters[name] = new FoundryChatClient(model, name, verbose: false, report: usage =>
+                    request.ReportModelMetrics?.Invoke(name, new(usage.Calls, usage.Input, usage.Output, usage.Total,
+                        usage.Duration, usage.UsageIncomplete, usage.Failure)));
+                var client = StudioObservability.InstrumentClient(meter, enableSensitiveData);
+                telemetry.Add(client);
+                return client;
+            }, FoundryModel.RunOptions, article: false,
+                wrapAgent: agent =>
+                {
+                    var instrumented = StudioObservability.InstrumentAgent(agent, enableSensitiveData);
+                    if (instrumented is IDisposable disposable)
+                    {
+                        telemetry.Add(disposable);
+                    }
+
+                    return instrumented;
+                });
 
             SwarmResult result;
             try
@@ -51,6 +61,10 @@ internal static class StudioFoundry
                 // The runtime seals its Blackboard on timeout/cancel. Drain outstanding model calls
                 // before releasing the run gate or disposing the shared client.
                 await Task.WhenAll(meters.Values.Select(meter => meter.CloseAsync()));
+                foreach (var disposable in telemetry)
+                {
+                    disposable.Dispose();
+                }
             }
 
             return result with

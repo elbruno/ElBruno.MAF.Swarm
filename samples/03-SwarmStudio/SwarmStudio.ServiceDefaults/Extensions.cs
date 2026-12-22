@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
@@ -70,12 +71,26 @@ public static class Extensions
                     )
                     // Uncomment the following line to enable gRPC instrumentation (requires the OpenTelemetry.Instrumentation.GrpcNetClient package)
                     //.AddGrpcClientInstrumentation()
-                    .AddHttpClientInstrumentation();
+                    .AddHttpClientInstrumentation(options => options.FilterHttpRequestMessage = _ => !IsSwarmTransport());
             });
 
         builder.AddOpenTelemetryExporters();
 
         return builder;
+    }
+
+    // Logical AI spans carry the useful metadata; raw transport spans could include a private project URL.
+    private static bool IsSwarmTransport()
+    {
+        for (var activity = Activity.Current; activity is not null; activity = activity.Parent)
+        {
+            if (activity.Source.Name == "ElBruno.MAF.Swarm")
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static TBuilder AddOpenTelemetryExporters<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder

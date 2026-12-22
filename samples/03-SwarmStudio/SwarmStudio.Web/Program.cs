@@ -3,12 +3,14 @@ using SwarmStudio.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddStudioObservability();
 builder.AddServiceDefaults();
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 // One SwarmStudioSession per Blazor circuit, so each browser session has its own run.
 builder.Services.AddSwarmDashboard();
-builder.Services.AddSingleton(StudioFoundry.Configure(builder.Configuration));
+builder.Services.AddSingleton(StudioFoundry.Configure(builder.Configuration,
+    StudioObservability.EnableSensitiveData(builder.Environment, builder.Configuration)));
 
 var app = builder.Build();
 

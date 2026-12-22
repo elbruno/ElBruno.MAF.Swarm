@@ -23,6 +23,15 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
     private TaskCompletionSource? _inFlight;
     private bool _closed;
 
+    public override object? GetService(Type serviceType, object? serviceKey = null)
+    {
+        var service = base.GetService(serviceType, serviceKey);
+        // Keep the provider's model metadata without publishing the project address through SDK telemetry.
+        return report is not null && service is ChatClientMetadata metadata
+            ? new ChatClientMetadata(metadata.ProviderName, providerUri: null, metadata.DefaultModelId)
+            : service;
+    }
+
     public override async Task<ChatResponse> GetResponseAsync(IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         CancellationToken cancellationToken = default)
     {

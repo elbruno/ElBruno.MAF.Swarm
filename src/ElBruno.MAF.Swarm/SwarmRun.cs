@@ -28,6 +28,7 @@ internal sealed class SwarmRun(
         """;
 
     private static readonly JsonSerializerOptions PromptOptions = new() { Converters = { new JsonStringEnumConverter() } };
+    private static readonly ActivitySource Telemetry = new("ElBruno.MAF.Swarm");
     private readonly Guid _runId = Guid.NewGuid();
     private readonly Dictionary<string, AgentSlot> _agents = registrations.ToDictionary(
         entry => entry.Key, entry => new AgentSlot(entry.Key, entry.Value), StringComparer.OrdinalIgnoreCase);
@@ -44,6 +45,8 @@ internal sealed class SwarmRun(
 
     public async Task<SwarmResult> RunAsync(CancellationToken cancellationToken)
     {
+        using var activity = Telemetry.StartActivity("Swarm run");
+        activity?.SetTag("swarm.run.id", _runId.ToString());
         var clock = Stopwatch.StartNew();
         using var timeout = new CancellationTokenSource(options.Timeout);
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -162,12 +165,21 @@ internal sealed class SwarmRun(
             [.. _agents.Values.Select(agent => new SwarmAgentSummary(agent.Name, agent.State, agent.Turns, agent.Output, agent.Error))],
             allMessages, tasks, clock.Elapsed, _reportedUsage);
         Emit(SwarmEventKind.SwarmFinished, status: status, output: output);
+        activity?.SetTag("swarm.run.status", status.ToString());
+        if (status is SwarmRunStatus.Failed or SwarmRunStatus.TimedOut)
+        {
+            activity?.SetStatus(ActivityStatusCode.Error);
+        }
+
         return result;
     }
 
     private async Task ExecuteTurnAsync(Blackboard board, AgentSlot agent, SwarmMessage[] messages, int turn,
         CancellationToken cancellationToken)
     {
+        using var activity = Telemetry.StartActivity("Swarm turn");
+        activity?.SetTag("swarm.agent.name", agent.Name);
+        activity?.SetTag("swarm.agent.turn", turn);
         try
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -186,14 +198,18 @@ internal sealed class SwarmRun(
             var runOptions = SwarmTools.Create(board, agent.Name, agent.Name == coordinator, (name, success, error) =>
                 _updates.Writer.TryWrite(new ToolUpdate(agent, turn, name, success, error)), cancellationToken);
             var response = await agent.Agent.RunAsync(inputs, agent.Session, runOptions, cancellationToken).ConfigureAwait(false);
+            activity?.Stop();
             _updates.Writer.TryWrite(new TurnUpdate(agent, response.Text, response.Usage, null));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
+            activity?.SetTag("swarm.turn.cancelled", true);
             // The scheduler observes run cancellation independently of in-flight turns.
         }
         catch (Exception error)
         {
+            activity?.SetStatus(ActivityStatusCode.Error);
+            activity?.Stop();
             _updates.Writer.TryWrite(new TurnUpdate(agent, null, null, error.Message));
         }
     }

@@ -9,7 +9,7 @@ namespace ElBruno.MAF.Swarm.Dashboard.Components;
 // Agent output is untrusted: raw HTML is rendered as text and only safe link schemes are kept.
 internal static class SwarmMarkdown
 {
-    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
+    private static readonly MarkdownPipeline Pipeline = new MarkdownPipelineBuilder().DisableHtml().UsePipeTables().Build();
     private static readonly string[] SafeSchemes = ["http", "https", "mailto"];
 
     public static string ToSafeHtml(string markdown)

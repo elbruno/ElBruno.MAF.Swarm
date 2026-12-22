@@ -1,4 +1,3 @@
-using System.Text.Json;
 using ElBruno.MAF.Swarm;
 using Microsoft.Extensions.AI;
 using static HelloSwarm.ScriptedTurn;
@@ -10,21 +9,46 @@ internal static class ArticleSwarm
 {
     public const string Objective = "Create a short technical article about building AI applications with .NET.";
 
+    internal sealed record Script(string Objective, string ResearchTask, string WritingTask, string Question,
+        string Finding, string DraftTitle, string DraftNote, string Feedback, string Revision);
+
+    private static readonly Script Original = new(Objective,
+        "Research provider-neutral AI APIs for .NET.",
+        "Draft and revise the technical article.",
+        "I outlined the article. Which .NET abstractions should I introduce?",
+        "Microsoft.Extensions.AI provides IChatClient for model access. Microsoft Agent Framework adds sessions and tool calling.",
+        "Building AI applications with .NET",
+        "Start with a small agent that uses a tool to answer a focused question.",
+        "Add a concrete tool-calling example and explain how to test it offline.",
+        """
+        # Building AI applications with .NET
+
+        Start with `IChatClient` from Microsoft.Extensions.AI. It gives your app a common interface for local and cloud chat models.
+
+        Add Microsoft Agent Framework when your app needs agents that keep conversation state or invoke tools. For example, wrap your chat client in a `ChatClientAgent` and give it a `GetProductDetails` tool. The model can request a lookup, and your .NET code runs the tool and returns the result.
+
+        Use an offline chat client to test the flow before connecting to a model provider.
+        """);
+
     // modelDelay only paces the simulated model calls (for example in Swarm Studio); the default keeps runs instant.
     public static Task<SwarmResult> RunAsync(Action<SwarmEvent>? onEvent = null, CancellationToken cancellationToken = default,
+        Action? onChatCall = null, TimeSpan modelDelay = default) =>
+        RunAsync(Original, onEvent, cancellationToken, onChatCall, modelDelay);
+
+    internal static Task<SwarmResult> RunAsync(Script script, Action<SwarmEvent>? onEvent, CancellationToken cancellationToken,
         Action? onChatCall = null, TimeSpan modelDelay = default)
     {
         var writerStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var writerWaiting = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var swarm = SwarmBuilder.Create()
-            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", Coordinate, onChatCall, modelDelay))
+            .WithCoordinator(ScriptedChatClient.Agent("Coordinator", turn => Coordinate(turn, script), onChatCall, modelDelay))
             .AddAgent("researcher", ScriptedChatClient.Agent("Researcher", ResearchAsync, onChatCall, modelDelay))
             .AddAgent("writer", ScriptedChatClient.Agent("Writer", Write, onChatCall, modelDelay))
-            .AddAgent("reviewer", ScriptedChatClient.Agent("Reviewer", Review, onChatCall, modelDelay))
+            .AddAgent("reviewer", ScriptedChatClient.Agent("Reviewer", turn => Review(turn, script), onChatCall, modelDelay))
             .Build();
 
-        return swarm.RunAsync(Objective, evt =>
+        return swarm.RunAsync(script.Objective, evt =>
         {
             onEvent?.Invoke(evt);
             if (evt is { Kind: SwarmEventKind.AgentStateChanged, AgentName: "writer", AgentState: SwarmAgentState.Waiting, Turn: 1 })
@@ -45,7 +69,7 @@ internal static class ArticleSwarm
             {
                 // Keep the demo deterministic: publish the answer after the writer has gone to sleep.
                 await writerWaiting.Task.WaitAsync(token);
-                const string finding = "Microsoft.Extensions.AI provides IChatClient for model access. Microsoft Agent Framework adds sessions and tool calling.";
+                var finding = script.Finding;
                 return Use(
                     Post("Finding", finding, "writer", question.Id, question.TaskId),
                     Call("swarm_complete_task", ("taskId", input.OwnedTasks.Single().Id), ("result", finding)));
@@ -58,7 +82,7 @@ internal static class ArticleSwarm
 
             // Both workers start before research can finish; no sleeps or external services are needed.
             await writerStarted.Task.WaitAsync(token);
-            return Use(Post("Progress", "Compared provider-neutral chat with agent orchestration.", "coordinator"));
+            return Use(Post("Progress", "Research is ready. I will share the findings with Writer.", "coordinator"));
         }
 
         ChatResponse Write(ScriptedTurn turn)
@@ -69,8 +93,7 @@ internal static class ArticleSwarm
                 if (Claimed(turn.Result("swarm_claim_task")) && turn.Result("swarm_publish") is null)
                 {
                     var openTask = input.Messages.Single(message => message.Type == SwarmMessageType.TaskOpened);
-                    return Use(Post("Question", "I outlined the article. Which .NET abstractions should I introduce?",
-                        "researcher", taskId: openTask.TaskId));
+                    return Use(Post("Question", script.Question, "researcher", taskId: openTask.TaskId));
                 }
 
                 return Say("Waiting for the next update.");
@@ -89,22 +112,13 @@ internal static class ArticleSwarm
 
             if (input.Messages.FirstOrDefault(message => message.Type == SwarmMessageType.Finding) is { } finding)
             {
-                var draft = $"# Building AI applications with .NET\n\n{finding.Content}\n\nStart with a small agent that uses a tool to answer a focused question.";
+                var draft = $"# {script.DraftTitle}\n\n{finding.Content}\n\n{script.DraftNote}";
                 return Use(Post("Artifact", draft, "reviewer", taskId: writingTask.Id));
             }
 
             if (input.Messages.FirstOrDefault(message => message.Type == SwarmMessageType.Review) is { } correction)
             {
-                const string revised = """
-                    # Building AI applications with .NET
-
-                    Start with `IChatClient` from Microsoft.Extensions.AI. It gives your app a common interface for local and cloud chat models.
-
-                    Add Microsoft Agent Framework when your app needs agents that keep conversation state or invoke tools. For example, wrap your chat client in a `ChatClientAgent` and give it a `GetProductDetails` tool. The model can request a lookup, and your .NET code runs the tool and returns the result.
-
-                    Use an offline chat client to test the flow before connecting to a model provider.
-                    """;
-                return Use(Post("Artifact", revised, "reviewer", correction.Id, writingTask.Id));
+                return Use(Post("Artifact", script.Revision, "reviewer", correction.Id, writingTask.Id));
             }
 
             return input.Messages.FirstOrDefault(message => message.Type == SwarmMessageType.Decision) is { } decision
@@ -113,7 +127,7 @@ internal static class ArticleSwarm
         }
     }
 
-    private static ChatResponse Coordinate(ScriptedTurn turn)
+    private static ChatResponse Coordinate(ScriptedTurn turn, Script script)
     {
         if (!turn.IsNewTurn)
         {
@@ -123,17 +137,17 @@ internal static class ArticleSwarm
         if (turn.Input.Messages.Any(message => message.Type == SwarmMessageType.Objective))
         {
             return Use(
-                Call("swarm_create_task", ("content", "Research provider-neutral AI APIs for .NET."), ("assignee", "researcher")),
-                Call("swarm_create_task", ("content", "Draft and revise the technical article.")));
+                Call("swarm_create_task", ("content", script.ResearchTask), ("assignee", "researcher")),
+                Call("swarm_create_task", ("content", script.WritingTask)));
         }
 
         // Final output is accepted only after every task is completed, so wait for the writer to deliver the approved article.
         return turn.Input.Messages.FirstOrDefault(message => message is { Type: SwarmMessageType.TaskCompleted, Sender: "writer" }) is { } article
             ? Use(Call("swarm_finish", ("output", article.Content)))
-            : Say("Waiting for the approved article.");
+            : Say("Waiting for the approved result.");
     }
 
-    private static ChatResponse Review(ScriptedTurn turn)
+    private static ChatResponse Review(ScriptedTurn turn, Script script)
     {
         if (!turn.IsNewTurn)
         {
@@ -146,7 +160,7 @@ internal static class ArticleSwarm
         }
 
         return draft.ReplyTo is null
-            ? Use(Post("Review", "Add a concrete tool-calling example and explain how to test it offline.", "writer", draft.Id, draft.TaskId))
+            ? Use(Post("Review", script.Feedback, "writer", draft.Id, draft.TaskId))
             : Use(Call("swarm_publish", ("content", draft.Content), ("kind", "Decision"),
                 ("recipients", new[] { "writer", "coordinator" }), ("replyTo", draft.Id), ("taskId", draft.TaskId)));
     }

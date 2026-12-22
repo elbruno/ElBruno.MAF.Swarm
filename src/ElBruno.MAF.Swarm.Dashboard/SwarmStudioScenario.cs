@@ -33,4 +33,10 @@ public sealed record SwarmStudioScenario(
     public string? Description { get; init; }
 
     public SwarmRunOptions? Options { get; init; }
+
+    /// <summary>Short label for this scenario's Playground template card.</summary>
+    public string? TemplateName { get; init; }
+
+    /// <summary>Optional card icon: article (default), comparison, or talk.</summary>
+    public string? TemplateIcon { get; init; }
 }

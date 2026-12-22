@@ -41,6 +41,12 @@ export async function copyText(text) {
     }
 }
 
+export function showDocument(dialog) {
+    if (dialog && !dialog.open) {
+        dialog.showModal();
+    }
+}
+
 let detach = null;
 
 // Fullscreen is requested directly from the key or click handler because browsers require a user gesture.
@@ -64,7 +70,8 @@ function isTyping(target) {
 export function attachShortcuts(dotnet) {
     detachShortcuts();
     const onKey = event => {
-        if (event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey || isTyping(event.target)) {
+        if (event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey
+            || isTyping(event.target) || document.querySelector(".sd-playground__dialog[open]")) {
             return;
         }
 

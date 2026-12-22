@@ -2,21 +2,22 @@
 @inject SwarmStudioSession Session
 @inject IJSRuntime JS
 
-@* The reusable Swarm Studio surface: header controls, objective, Presentation or Developer Mode, and telemetry. *@
 @if (Session.State is { } state)
 {
-    <div class="sd-studio sd-studio--@(_developer ? "developer" : "presentation")">
+    <div class="sd-studio sd-studio--@_mode.ToString().ToLowerInvariant()">
         <header class="sd-header">
             <div class="sd-brand">
                 <img src="@SwarmDashboardImages.Logo" alt="" />
                 <span class="sd-brand__title">@Title</span>
-                <span class="sd-brand__divider"></span>
-                <span class="sd-brand__mode">@(_developer ? "Developer Studio" : "Agent Playground")</span>
             </div>
 
             <div class="sd-segmented" role="group" aria-label="Visualization mode">
-                <button type="button" class="@(_developer ? "" : "sd-segmented--on")" aria-pressed="@(!_developer)" @onclick="() => _developer = false">Presentation</button>
-                <button type="button" class="@(_developer ? "sd-segmented--on" : "")" aria-pressed="@_developer" @onclick="() => _developer = true">Developer</button>
+                @if (Scenarios.Count > 0)
+                {
+                    <button type="button" class="@ModeClass(Mode.Playground)" aria-pressed="@ModePressed(Mode.Playground)" @onclick="ShowPlayground">Playground</button>
+                }
+                <button type="button" class="@ModeClass(Mode.Presentation)" aria-pressed="@ModePressed(Mode.Presentation)" @onclick="ShowPresentation">Presentation</button>
+                <button type="button" class="@ModeClass(Mode.Developer)" aria-pressed="@ModePressed(Mode.Developer)" @onclick="ShowDeveloper">Developer</button>
             </div>
 
             @* Handled in JavaScript so the browser sees the click as the user gesture fullscreen requires. *@
@@ -51,17 +52,25 @@
             <button type="button" class="sd-button" disabled="@(state.Phase != SwarmStudioPhase.Finished)" @onclick="Reset"><Icon Name="reset" /> Reset</button>
         </header>
 
-        <section class="sd-objective">
-            <span class="sd-objective__label"><Icon Name="target" /> Objective</span>
-            <span class="sd-objective__text">@state.Scenario.Objective</span>
-            @if (state.Scenario.ObjectiveNote is { } note)
-            {
-                <span class="sd-objective__note">@note</span>
-            }
-        </section>
+        @if (_mode != Mode.Playground)
+        {
+            <section class="sd-objective">
+                <span class="sd-objective__label"><Icon Name="target" /> Objective</span>
+                <span class="sd-objective__text">@state.Scenario.Objective</span>
+                @if (state.Scenario.ObjectiveNote is { } note)
+                {
+                    <span class="sd-objective__note">@note</span>
+                }
+            </section>
+        }
 
         <main class="sd-main">
-            @if (_developer)
+            @if (_mode == Mode.Playground)
+            {
+                <PlaygroundView State="state" Scenarios="Scenarios" OnSelectScenario="SelectScenario"
+                                OnCollaboration="ShowPresentation" OnConversation="ShowDeveloper" />
+            }
+            else if (_mode == Mode.Developer)
             {
                 <DeveloperView State="state" SelectedAgent="@_selectedAgent" SelectedMessage="_selectedMessage" Now="Now"
                                OnSelectAgent="SelectAgent" OnSelectMessage="SelectMessage" OnRun="Run" />
@@ -73,7 +82,7 @@
             }
         </main>
 
-        @if (state.Phase == SwarmStudioPhase.Finished)
+        @if (_mode != Mode.Playground && state.Phase == SwarmStudioPhase.Finished)
         {
             <FinalResult @key="state.RunId" State="state" />
         }
@@ -86,12 +95,15 @@
     private Timer? _clock;
     private IJSObjectReference? _module;
     private DotNetObjectReference<SwarmStudioDashboard>? _self;
-    private bool _developer;
+    private enum Mode { Playground, Presentation, Developer }
+    private Mode _mode;
     private string? _option;
     private string? _selectedAgent;
     private Guid? _selectedMessage;
 
-    [Parameter, EditorRequired] public SwarmStudioScenario Scenario { get; set; } = default!;
+    [Parameter] public SwarmStudioScenario Scenario { get; set; } = default!;
+    /// <summary>Optional Playground templates, in display order. The first is selected initially.</summary>
+    [Parameter] public IReadOnlyList<SwarmStudioScenario> Scenarios { get; set; } = [];
     [Parameter] public string Title { get; set; } = "Swarm Studio";
     [Parameter] public bool StartInDeveloperMode { get; set; }
 
@@ -99,7 +111,7 @@
 
     protected override void OnInitialized()
     {
-        _developer = StartInDeveloperMode;
+        _mode = StartInDeveloperMode ? Mode.Developer : Scenarios.Count > 0 ? Mode.Playground : Mode.Presentation;
         Session.Changed += OnSessionChanged;
         // A light clock keeps elapsed time and running activity bars current while a run is active.
         _clock = new Timer(_ =>
@@ -113,8 +125,22 @@
 
     protected override void OnParametersSet()
     {
-        Session.Use(Scenario);
-        _option ??= Session.State?.Option ?? Scenario.Options?.Default;
+        var current = Session.State?.Scenario;
+        var scenario = Scenarios.Count > 0
+            ? Scenarios.FirstOrDefault(item => ReferenceEquals(item, current)) ?? Scenarios[0]
+            : Scenario;
+        if (scenario is not null && !ReferenceEquals(current, scenario))
+        {
+            SelectScenario(scenario);
+        }
+        else
+        {
+            _option ??= Session.State?.Option ?? scenario?.Options?.Default;
+        }
+        if (_mode == Mode.Playground && Scenarios.Count == 0)
+        {
+            ShowPresentation();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -139,9 +165,28 @@
     [JSInvokable]
     public Task ToggleMode() => InvokeAsync(() =>
     {
-        _developer = !_developer;
+        _mode = _mode == Mode.Developer ? Mode.Presentation : Mode.Developer;
         StateHasChanged();
     });
+
+    private string? ModeClass(Mode mode) => _mode == mode ? "sd-segmented--on" : null;
+    private string ModePressed(Mode mode) => _mode == mode ? "true" : "false";
+    private void ShowPlayground() => _mode = Mode.Playground;
+    private void ShowPresentation() => _mode = Mode.Presentation;
+    private void ShowDeveloper() => _mode = Mode.Developer;
+
+    private void SelectScenario(SwarmStudioScenario scenario)
+    {
+        var previous = Session.State?.Scenario;
+        Session.Use(scenario);
+        if (!ReferenceEquals(previous, scenario) && ReferenceEquals(Session.State?.Scenario, scenario))
+        {
+            var options = scenario.Options;
+            _option = options is not null && _option is not null && options.Values.Contains(_option) ? _option : options?.Default;
+            _selectedAgent = null;
+            _selectedMessage = null;
+        }
+    }
 
     private void Run()
     {

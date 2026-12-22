@@ -45,7 +45,7 @@ flowchart LR
 | --- | --- | --- |
 | [01-HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) | Offline console collaboration through the Blackboard. Scripted model responses, no model provider required. | Not required |
 | [02-FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) | Four agents running live on Microsoft Foundry with `AzureCliCredential`, real model usage and per-agent telemetry. | Required |
-| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | Blazor visualization of the scripted HelloSwarm scenario, launched with Aspire. | Not required |
+| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | Blazor Playground with three scripted objectives, launched with Aspire. | Not required |
 
 ## Installation
 
@@ -136,7 +136,11 @@ The samples write UTF-8. If redirected output (for example `| Tee-Object`) shows
 
 ## Swarm Studio
 
-[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) visualizes a real Swarm run as it happens. It is built from the reusable Blazor components in the `ElBruno.MAF.Swarm.Dashboard` package, and the sample launches it with Aspire. The sample runs the same scripted HelloSwarm scenario offline, so it needs no AI service or credentials. Swarm Studio does not run live model inference in this release.
+[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) visualizes a real Swarm run as it happens. The Aspire sample uses the reusable Blazor Dashboard and builds on HelloSwarm's scripted collaboration. It needs no AI service or credentials. The separate Foundry console sample does not enable live inference in Studio.
+
+### Playground
+
+Playground is the sample's default tab. Choose **Technical article**, **Comparison**, or **Talk abstract**. Each has a predefined, read-only objective and a distinct reviewed result. **Custom** is disabled in Simulation. Read, expand or copy the final Markdown, or open the conversation in Developer. All three tabs share one run.
 
 ### Presentation Mode
 
@@ -158,9 +162,9 @@ Requirements: the .NET 11 SDK, the [Aspire CLI](https://aspire.dev/get-started/i
 aspire run
 ```
 
-Open the `swarmstudio` endpoint from the Aspire dashboard and press **Run**.
+Open the `swarmstudio` endpoint from the Aspire dashboard, choose a template, and press **Run**.
 
-- Switching modes keeps the current run. **Stop** cancels the run and keeps what happened; **Reset** clears it.
+- Switching modes keeps the current run. **Stop** cancels the run and keeps what happened; **Reset** clears it without changing the template. Choosing a different template also clears the previous result and telemetry.
 - **Speed** sets the simulated model delay per call: Fast (250 ms), Normal (1200 ms), or Slow (2500 ms). The delay lives in the sample's scripted chat client, not in the core.
 - Long document-like messages, such as the article drafts, appear as compact previews with **View**, **Expand**, and **Copy**. The final output and documents open in a dialog with a formatted **Preview** and the original **Markdown**.
 - Keyboard shortcuts: **F** toggles browser full screen (also available as the **Full screen** button) and **D** switches between Presentation and Developer mode. Shortcuts are ignored while typing in a field.
@@ -180,7 +184,7 @@ builder.Services.AddSwarmDashboard();
 <SwarmStudioDashboard Scenario="MyScenario.Definition" />
 ```
 
-A `SwarmStudioScenario` provides the objective, agent profiles (display name, role, and optional avatar URL), and a delegate that runs the Swarm and forwards its events. Agents without an avatar use `SwarmDashboardImages.DefaultBee`. See [`HelloSwarmScenario.cs`](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/samples/03-SwarmStudio/SwarmStudio.Web/HelloSwarmScenario.cs).
+A `SwarmStudioScenario` provides the objective, agent profiles (display name, role, and optional avatar URL), and a delegate that runs the Swarm and forwards its events. Agents without an avatar use `SwarmDashboardImages.DefaultBee`. On current source, pass `Scenarios="MyTemplates"` to opt in to Playground. See [Dashboard hosting and templates](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/src/ElBruno.MAF.Swarm.Dashboard/README.md#offer-playground-templates).
 
 ## Current limitations
 

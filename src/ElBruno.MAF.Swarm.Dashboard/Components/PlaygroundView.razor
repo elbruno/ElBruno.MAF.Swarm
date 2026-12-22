@@ -1,0 +1,160 @@
+@inject IJSRuntime JS
+
+<div class="sd-playground">
+    <section class="sd-playground__team" aria-label="Your swarm">
+        <h2>Your swarm</h2>
+        <ul>
+            @foreach (var agent in State.Agents)
+            {
+                <li @key="agent.Name">
+                    <img src="@DashboardText.Avatar(agent.Profile)" alt="" />
+                    <div>
+                        <strong>@agent.Profile.DisplayName</strong>
+                        <span class="sd-muted">@agent.Profile.Role</span>
+                        <span class="sd-state sd-state--@DashboardText.Css(agent.State)"><span class="sd-state__dot"></span>@agent.State</span>
+                    </div>
+                </li>
+            }
+        </ul>
+    </section>
+
+    <div class="sd-playground__panels">
+        <section class="sd-playground__panel">
+            <header><Icon Name="target" /><h2>Objective</h2></header>
+            <div class="sd-playground__body">
+                <h3>Start with a template</h3>
+                <div class="sd-template-grid" role="group" aria-label="Objective templates">
+                    @foreach (var (scenario, index) in Scenarios.Select((scenario, index) => (scenario, index)))
+                    {
+                        var selected = ReferenceEquals(scenario, State.Scenario);
+                        <button @key="scenario" type="button" class="sd-button sd-template" aria-pressed="@(selected ? "true" : "false")"
+                                disabled="@State.IsActive" @onclick="() => OnSelectScenario.InvokeAsync(scenario)">
+                            <Icon Name="@(scenario.TemplateIcon ?? "article")" />
+                            <span>@(scenario.TemplateName ?? $"Scenario {index + 1}")</span>
+                            @if (selected)
+                            {
+                                <Icon Name="check" Class="sd-template__check" />
+                            }
+                        </button>
+                    }
+                    @if (State.Scenario.IsSimulation)
+                    {
+                        <button type="button" class="sd-button sd-template" disabled aria-describedby="sd-custom-note">
+                            <Icon Name="add" /><span>Custom</span>
+                        </button>
+                    }
+                </div>
+                <label class="sd-playground__prompt">Prompt
+                    <textarea readonly rows="4" aria-describedby="sd-prompt-note">@State.Scenario.Objective</textarea>
+                </label>
+                <p id="sd-prompt-note" class="sd-muted">@(State.Scenario.IsSimulation ? "Simulation uses predefined objectives and scripted agents." : State.Scenario.ObjectiveNote ?? "This objective is supplied by the host.")</p>
+                @if (State.Scenario.IsSimulation)
+                {
+                    <p id="sd-custom-note" class="sd-muted">Custom prompts require a live provider.</p>
+                }
+            </div>
+        </section>
+
+        <section class="sd-playground__panel">
+            <header>
+                <Icon Name="article" /><h2>Final result</h2>
+                @if (Output is { } output)
+                {
+                    <span class="sd-result__spacer"></span>
+                    <button type="button" class="sd-button" @onclick="() => CopyAsync(output)"><Icon Name="copy" /> Copy Markdown</button>
+                    <button type="button" class="sd-icon-button" aria-label="Expand result" @onclick="ExpandAsync"><Icon Name="fullscreen" /></button>
+                }
+            </header>
+            @if (Output is { } markdown)
+            {
+                <div class="sd-playground__body sd-markdown sd-playground__document" tabindex="0" role="region" aria-label="Result preview">
+                    @((MarkupString)_preview)
+                </div>
+                <footer>
+                    <button type="button" class="sd-link-button" @onclick="OnConversation">View conversation <span aria-hidden="true">&rarr;</span></button>
+                    <span role="status">@_copyFeedback</span>
+                </footer>
+                <dialog @ref="_dialog" class="sd-dialog sd-playground__dialog" aria-label="Expanded final result">
+                    <header class="sd-dialog__header">
+                        <Icon Name="article" /><h2>Final result</h2><span class="sd-result__spacer"></span>
+                        <button type="button" class="sd-button" @onclick="() => CopyAsync(markdown)"><Icon Name="copy" /> Copy Markdown</button>
+                        <form method="dialog"><button class="sd-icon-button" aria-label="Close expanded result" autofocus><Icon Name="close" /></button></form>
+                    </header>
+                    <div class="sd-dialog__content sd-markdown" tabindex="0" role="region" aria-label="Expanded result preview">@((MarkupString)_preview)</div>
+                    <footer><span role="status">@_copyFeedback</span></footer>
+                </dialog>
+            }
+            else
+            {
+                <div class="sd-playground__body sd-playground__placeholder">
+                    <Icon Name="@(State.IsActive ? "activity" : "article")" />
+                    <div role="status">
+                        @if (State.IsActive)
+                        {
+                            <h3>@(State.Phase == SwarmStudioPhase.Stopping ? "Stopping the swarm" : "Agents are collaborating")</h3>
+                            <p>@State.CompletedTasks / @State.Tasks.Length tasks completed · @State.Messages.Count messages · @State.TotalTurns turns</p>
+                        }
+                        else if (State.Phase == SwarmStudioPhase.Finished)
+                        {
+                            <h3>@DashboardText.Status(State)</h3>
+                            <p>@(State.Error ?? "No final output was accepted for this run.")</p>
+                        }
+                        else
+                        {
+                            <h3>Ready when you are</h3>
+                            <p>Run a template to see the swarm's final result here.</p>
+                        }
+                    </div>
+                    @if (State.IsActive)
+                    {
+                        <button type="button" class="sd-button" @onclick="OnCollaboration">View collaboration</button>
+                    }
+                    else if (State.Phase == SwarmStudioPhase.Finished)
+                    {
+                        <button type="button" class="sd-link-button" @onclick="OnConversation">View conversation <span aria-hidden="true">&rarr;</span></button>
+                    }
+                </div>
+            }
+        </section>
+    </div>
+</div>
+
+@code {
+    private ElementReference _dialog;
+    private string? _previousOutput;
+    private string _preview = "";
+    private string? _copyFeedback;
+
+    [Parameter, EditorRequired] public SwarmDashboardState State { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<SwarmStudioScenario> Scenarios { get; set; } = [];
+    [Parameter] public EventCallback<SwarmStudioScenario> OnSelectScenario { get; set; }
+    [Parameter] public EventCallback OnCollaboration { get; set; }
+    [Parameter] public EventCallback OnConversation { get; set; }
+
+    private string? Output => State is { Phase: SwarmStudioPhase.Finished, Status: SwarmRunStatus.Completed } ? State.Output : null;
+
+    protected override void OnParametersSet()
+    {
+        if (_previousOutput != Output)
+        {
+            _previousOutput = Output;
+            _preview = Output is { } markdown ? SwarmMarkdown.ToSafeHtml(markdown) : "";
+            _copyFeedback = null;
+        }
+    }
+
+    private async Task CopyAsync(string markdown) =>
+        _copyFeedback = await DashboardText.CopyAsync(JS, markdown) ? "Markdown copied." : "Couldn't copy Markdown.";
+
+    private async Task ExpandAsync()
+    {
+        try
+        {
+            await using var module = await JS.InvokeAsync<IJSObjectReference>("import", DashboardText.ScriptPath);
+            await module.InvokeVoidAsync("showDocument", _dialog);
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+}

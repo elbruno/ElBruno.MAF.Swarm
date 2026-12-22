@@ -56,7 +56,9 @@ public sealed class SwarmStudioSession : IDisposable
                 StartedAt = DateTimeOffset.UtcNow
             };
             request = new SwarmRunRequest(
-                evt => Update(generation, state => state.Apply(evt)),
+                evt => Update(generation, state => evt.Kind == SwarmEventKind.SwarmFinished
+                    ? state.Apply(evt) with { Phase = state.Phase }
+                    : state.Apply(evt)),
                 () => Update(generation, state => state with { ModelCalls = state.ModelCalls + 1 }),
                 option,
                 _stop.Token);
@@ -119,18 +121,19 @@ public sealed class SwarmStudioSession : IDisposable
         try
         {
             var result = await scenario.RunAsync(request).ConfigureAwait(false);
-            // Normally SwarmFinished already ended the run; this only covers hosts that end without that event.
-            Update(generation, state => state.Phase == SwarmStudioPhase.Finished
-                ? state
-                : state.Finish(result.Status, null, DateTimeOffset.UtcNow) with { Output = result.Output });
+            // The delegate still owns execution after its last event. Keep Start and Use gated until it returns.
+            var error = result.Status == SwarmRunStatus.Failed ? string.Join("; ", result.Errors) : null;
+            Update(generation, state => state.Finish(result.Status, string.IsNullOrEmpty(error) ? null : error, state.FinishedAt ?? DateTimeOffset.UtcNow)
+                with
+            { Output = result.Status == SwarmRunStatus.Completed ? result.Output : null });
         }
         catch (OperationCanceledException) when (request.CancellationToken.IsCancellationRequested)
         {
-            Update(generation, state => state.Finish(SwarmRunStatus.Cancelled, null, DateTimeOffset.UtcNow));
+            Update(generation, state => state.Finish(SwarmRunStatus.Cancelled, null, DateTimeOffset.UtcNow) with { Output = null });
         }
         catch (Exception error)
         {
-            Update(generation, state => state.Finish(SwarmRunStatus.Failed, error.Message, DateTimeOffset.UtcNow));
+            Update(generation, state => state.Finish(SwarmRunStatus.Failed, error.Message, DateTimeOffset.UtcNow) with { Output = null });
         }
     }
 
@@ -138,7 +141,7 @@ public sealed class SwarmStudioSession : IDisposable
     {
         lock (_gate)
         {
-            if (generation != _generation || State is null)
+            if (generation != _generation || State is null || !State.IsActive)
             {
                 return;
             }

@@ -50,6 +50,9 @@ html[data-theme="dark"] {
   --cp-sheen: rgba(255, 255, 255, 0.04);
   --cp-highlight: rgba(253, 142, 161, 0.12);
 }
+html[data-theme="dark"] body {
+  --cp-text-muted: var(--cp-text-soft);
+}
 @media (prefers-color-scheme: dark) {
   html[data-theme="system"] {
     color-scheme: dark;
@@ -76,6 +79,9 @@ html[data-theme="dark"] {
     --cp-panel-strong: rgba(41, 41, 41, 0.96);
     --cp-sheen: rgba(255, 255, 255, 0.04);
     --cp-highlight: rgba(253, 142, 161, 0.12);
+  }
+  html[data-theme="system"] body {
+    --cp-text-muted: var(--cp-text-soft);
   }
 }
 

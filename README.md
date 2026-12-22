@@ -6,6 +6,8 @@
 [![Downloads](https://img.shields.io/nuget/dt/ElBruno.MAF.Swarm.svg?label=Downloads&color=blue)](https://www.nuget.org/packages/ElBruno.MAF.Swarm)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/LICENSE)
 
+**Website:** [ElBruno.MAF.Swarm](https://elbruno.github.io/ElBruno.MAF.Swarm/) · [Interactive Blackboard demo](https://elbruno.github.io/ElBruno.MAF.Swarm/#simulation) · [Architecture](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/docs/architecture.md) · [Core NuGet](https://www.nuget.org/packages/ElBruno.MAF.Swarm) · [Dashboard NuGet](https://www.nuget.org/packages/ElBruno.MAF.Swarm.Dashboard)
+
 Build a team of AI agents in C# with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). Agents share a Blackboard where they can claim work, ask each other questions and review drafts. [Version 0.1.0](https://github.com/elbruno/ElBruno.MAF.Swarm/releases/tag/v0.1.0) is available on NuGet.
 
 ![Swarm Studio Presentation Mode: four bee agents (Coordinator, Researcher, Writer and Reviewer) exchange messages on a shared Live Blackboard while they research, write and review a .NET article.](https://raw.githubusercontent.com/elbruno/ElBruno.MAF.Swarm/main/docs/images/swarm-studio.gif)

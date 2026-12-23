@@ -16,6 +16,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot "css\styles.css") -Destination (
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "js\site.js") -Destination (Join-Path $OutputPath "js") -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "js\simulation.js") -Destination (Join-Path $OutputPath "js") -Force
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot "assets\social-preview.jpg") -Destination (Join-Path $OutputPath "assets") -Force
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot "assets\blog") -Destination (Join-Path $OutputPath "assets\blog") -Recurse -Force
 
 $imageSource = Join-Path $repositoryRoot "src\ElBruno.MAF.Swarm.Dashboard\wwwroot\images"
 foreach ($image in "bee-coordinator.png", "bee-researcher.png", "bee-writer.png", "bee-reviewer.png", "swarm-studio-logo.png") {

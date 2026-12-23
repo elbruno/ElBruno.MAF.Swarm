@@ -13,7 +13,7 @@ internal static class StudioFoundry
     public const string ProviderName = "Microsoft Foundry";
 
     // Reads settings only. Clients and credentials are created when a run starts, never at startup.
-    public static StudioSwarm Configure(IConfiguration configuration, bool enableSensitiveData = false)
+    public static StudioSwarm Configure(IConfiguration configuration, Func<Uri, string, SwarmRunRequest, Task<SwarmResult>> run)
     {
         var endpointSetting = configuration["Foundry:Endpoint"]?.Trim();
         var deployment = configuration["Foundry:Deployment"]?.Trim();
@@ -32,18 +32,21 @@ internal static class StudioFoundry
                 });
         }
 
-        return new(StudioTemplates.Scenario(request => RunAsync(endpoint, deployment, request, enableSensitiveData)),
+        return new(StudioTemplates.Scenario(request => run(endpoint, deployment, request)),
             new SwarmProviderInfo(ProviderName, deployment)
             {
                 Note = "Runs use your Azure resources and may incur charges. The Researcher uses the model's knowledge, not web search."
             });
     }
 
-    private static async Task<SwarmResult> RunAsync(Uri endpoint, string deployment, SwarmRunRequest request, bool enableSensitiveData)
+    internal static async Task<SwarmResult> RunAsync(Func<IChatClient> createModel, IServiceProvider services,
+        SwarmRunRequest request, bool enableSensitiveData, SwarmOptions? options = null)
     {
         try
         {
-            using var model = FoundryModel.Create(endpoint, deployment);
+            using var model = createModel();
+            options ??= FoundryModel.RunOptions;
+            await using var writer = RemoteWriter.Create(services, request, options.Timeout);
             var meters = new Dictionary<string, FoundryChatClient>(StringComparer.OrdinalIgnoreCase);
             var telemetry = new List<IDisposable>();
             var swarm = ArticleAgents.Build(name =>
@@ -58,7 +61,7 @@ internal static class StudioFoundry
                 var client = StudioObservability.InstrumentClient(meter, enableSensitiveData);
                 telemetry.Add(client);
                 return client;
-            }, FoundryModel.RunOptions, article: false,
+            }, options, article: false, writer: writer,
                 wrapAgent: agent =>
                 {
                     var instrumented = StudioObservability.InstrumentAgent(agent, enableSensitiveData);
@@ -93,6 +96,7 @@ internal static class StudioFoundry
             };
 
             string SafeAgentError(string? name) =>
+                name == "writer" ? writer.Error ?? "The remote Writer turn failed." :
                 name is not null && meters.TryGetValue(name, out var meter) && meter.Snapshot().Failure is { } failure
                     ? failure : "The agent could not complete its turn. Check the deployment and tool support.";
         }

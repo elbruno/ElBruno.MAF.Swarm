@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Swarm Studio now launches Writer as a separate .NET 11 service through Aspire. Web sends turns over Responses and serves turn-scoped Blackboard tools over MCP. This is sample code only, with no Core or Dashboard API changes.
 - Swarm Studio and the samples run real model-backed agents only. The offline simulation, scripted chat client, provider selector and speed selector were removed.
 - HelloSwarm is now a minimal real example: a coordinator and two workers on Microsoft Foundry with `AzureCliCredential`.
 - Dashboard: editable `SwarmObjectiveTemplate` objectives, a `Custom` blank prompt, `SwarmProviderInfo` for the toolbar provider indicator and configuration-required state, prompt-caching metrics, and Light, Dark and System themes.

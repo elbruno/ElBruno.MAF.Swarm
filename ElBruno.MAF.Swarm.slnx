@@ -7,6 +7,7 @@
     <Project Path="samples/03-SwarmStudio/SwarmStudio.AppHost/SwarmStudio.AppHost.csproj" />
     <Project Path="samples/03-SwarmStudio/SwarmStudio.ServiceDefaults/SwarmStudio.ServiceDefaults.csproj" />
     <Project Path="samples/03-SwarmStudio/SwarmStudio.Web/SwarmStudio.Web.csproj" />
+    <Project Path="samples/03-SwarmStudio/SwarmStudio.Writer/SwarmStudio.Writer.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj" />

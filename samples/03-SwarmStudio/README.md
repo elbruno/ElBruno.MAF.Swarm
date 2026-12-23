@@ -6,7 +6,7 @@ This Blazor sample runs four real Microsoft Agent Framework agents (Coordinator,
 aspire run --apphost '.\samples\03-SwarmStudio\SwarmStudio.AppHost\SwarmStudio.AppHost.csproj'
 ```
 
-Run the command from the repository root, then open the `swarmstudio` resource endpoint. See the [root prerequisites](https://github.com/elbruno/ElBruno.MAF.Swarm#run-swarm-studio).
+Run the command from the repository root. Aspire starts **writer** and **swarmstudio**. When both are healthy, open **swarmstudio**. See the [root prerequisites](https://github.com/elbruno/ElBruno.MAF.Swarm#run-swarm-studio).
 
 | Tab | Use it to |
 | --- | --- |
@@ -28,7 +28,7 @@ Use an existing project deployment that supports the Responses API and function 
 
 1. Authenticate with `az login` using an account with project inference permissions.
 2. From the repository root, run `dotnet run --file .\setup.cs`. Keep the existing values if already configured.
-3. Launch Studio through Aspire, or directly with `dotnet run --project .\samples\03-SwarmStudio\SwarmStudio.Web\SwarmStudio.Web.csproj --launch-profile https`.
+3. Launch Studio through Aspire using the command above. Both services read the same development User Secrets (`ElBruno.MAF.Swarm-Development`) and use `AzureCliCredential`. No second setup or terminal is needed.
 4. Edit or restore a template prompt, or choose **Custom**, then press **Run**. A run uses Azure resources and may incur charges.
 
 Authentication and provider failures appear as the run's error, for example "Azure CLI authentication failed. Run az login for the Foundry project tenant." They are distinct from the configuration-required panel, which appears before any run.
@@ -36,6 +36,36 @@ Authentication and provider failures appear as the run's error, for example "Azu
 The researcher uses the model's existing knowledge, not web search. The provider and credentials stay on the server. Studio uses fresh agents per run and the console sample's limits: two concurrent agents, 30 turns, five minutes and eight tool iterations per turn.
 
 Telemetry distinguishes Swarm turns, Blackboard tool invocations and logical model calls. Logical calls include tool follow-ups, not HTTP retries. Counts sum per-agent provider-reported input, output and total tokens independently. Missing values are N/A; partial totals sum only the values received, including calls from turns that may not have finished. The Inspector shows cumulative model-call time per agent, which can overlap and is not wall time.
+
+## One Blackboard, two processes
+
+Writer runs separately so you can follow a real agent across a service boundary without moving the scheduler, duplicating the Blackboard or changing the Dashboard. This is a **source sample**, not part of the published NuGet 0.1.0 packages.
+
+```mermaid
+flowchart LR
+    Aspire[SwarmStudio.AppHost] -. discovery .-> Web
+    Aspire -. discovery .-> Writer
+    subgraph Web[swarmstudio: Blazor and Swarm runtime]
+        Team[Coordinator, Researcher, Reviewer] --> Board[In-memory Blackboard]
+        Adapter[Remote Writer adapter]
+        MCP[MCP server] --> Board
+    end
+    subgraph Writer[writer: ASP.NET Core .NET 11]
+        Agent[MAF Writer] --> Client[MCP client]
+    end
+    Adapter -->|POST /responses| Agent
+    Client -->|POST /mcp| MCP
+    Agent --> Foundry[Microsoft Foundry]
+    Team --> Foundry
+```
+
+Web sends real turn input via the OpenAI Responses protocol. Writer hosts the agent with the preview MAF Responses hosting package, runs its own model and returns the result. The model deployment is selected explicitly in both processes. Web never falls back to local Writer inference.
+
+Web issues a random bearer capability for one Writer turn. Writer must discover the tools from Web before inference. Every stateless MCP request checks that capability. It selects the runtime's original functions for that run and agent: read, publish, create, claim and complete. Only the Coordinator can finish. Cancellation, expiry or the end of the turn invalidates access. The capability stays in HTTPS headers, not prompts or URLs.
+
+This is a trusted local development setup. The discovery clients accept loopback HTTPS only, without redirects or application retries. The board is not durable. Do not expose the apps publicly. Production identity, ingress, containers and Foundry Hosted Agents are outside this sample.
+
+Writer reports metrics at the end of each turn, not while inference is in flight. Responses usage carries token totals. The sample adds `X-Swarm-Model-Calls` and `X-Swarm-Model-Ticks` (cumulative model time for that turn in .NET ticks). When the hosting adapter would turn missing values into zero, `X-Swarm-Partial-Usage` preserves nullable counts and completeness flags instead. If the connection is interrupted, unreturned usage cannot be included. A Responses request can contain several model calls.
 
 ### Prompt caching metrics
 
@@ -49,6 +79,8 @@ Cached input describes reuse of a repeated prompt prefix, such as agent instruct
 
 ## Inspect Gen AI traces in Aspire
 
+In the trace waterfall, follow a Writer turn across the Web HTTP call to **writer** (`POST /responses`), then look for `invoke_agent writer`, individual `chat` calls and `execute_tool`. Follow the callbacks to **swarmstudio** (`POST /mcp` and `tools/call`). MCP discovery runs before Writer invokes the model. Transport spans are not additional model or tool calls.
+
 1. Launch the AppHost with the command above. Open the Aspire Dashboard and confirm that `swarmstudio` is healthy under **Resources**.
 2. In Studio, run an objective from **Playground**, for example with the **Custom** template.
 3. In Aspire, open **Traces**, set **Type** to **Gen AI**, and open the trace containing **Swarm run**. Expand **Swarm turn** and its `invoke_agent` span. The `chat` and `execute_tool` spans show each model request and each executed function, respectively. Follow-up model calls have their own spans.
@@ -58,7 +90,9 @@ The Studio Inspector counts logical requests and sums provider-reported usage se
 
 Telemetry is metadata-only by default: it omits prompts, completions, tool arguments and results, and hides private provider addresses and provider error descriptions.
 
-If the filter is empty, confirm that you opened the dashboard for the current AppHost, that ordinary Studio spans arrive, and that your selected time range includes a real Foundry run. Check that the toolbar shows your deployment rather than **Not configured**, and that the deployment supports the Responses API and function calling. A standalone Web launch without an OTLP endpoint does not send telemetry to Aspire.
+If the filter is empty, confirm that you opened the dashboard for the current AppHost, that ordinary Studio spans arrive, and that your selected time range includes a real Foundry run. Check that the toolbar shows your deployment rather than **Not configured**, and that the deployment supports the Responses API and function calling.
+
+If Writer is unavailable, check the two resources and their health in Aspire. Launching Web alone does not supply service discovery. For HTTPS errors, check `dotnet dev-certs https --check --trust`. If settings changed, restart the whole AppHost. A direct anonymous request to Writer or MCP is expected to fail. Inspect the resource logs rather than retrying a paid run automatically.
 
 ### Capture prompts and responses (Development only)
 

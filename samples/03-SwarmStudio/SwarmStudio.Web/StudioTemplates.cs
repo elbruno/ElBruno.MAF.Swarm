@@ -10,7 +10,7 @@ internal static class StudioTemplates
     [
         new("coordinator", "Coordinator", "Plans and coordinates the work.", SwarmDashboardImages.CoordinatorBee),
         new("researcher", "Researcher", "Finds relevant information.", SwarmDashboardImages.ResearcherBee),
-        new("writer", "Writer", "Produces the content.", SwarmDashboardImages.WriterBee),
+        new("writer", "Writer", "Writes in a separate service.", SwarmDashboardImages.WriterBee),
         new("reviewer", "Reviewer", "Reviews and improves the result.", SwarmDashboardImages.ReviewerBee),
     ];
 

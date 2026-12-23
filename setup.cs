@@ -20,6 +20,7 @@ string[] projects =
 [
     Path.Combine("samples", "02-FoundrySwarm", "FoundrySwarm.csproj"),
     Path.Combine("samples", "03-SwarmStudio", "SwarmStudio.Web", "SwarmStudio.Web.csproj"),
+    Path.Combine("samples", "03-SwarmStudio", "SwarmStudio.Writer", "SwarmStudio.Writer.csproj"),
 ];
 
 Console.CancelKeyPress += (_, e) =>

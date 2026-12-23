@@ -4,13 +4,18 @@ using Microsoft.Extensions.AI;
 
 namespace FoundrySwarm;
 
+// The Writer service needs the model client but not the Swarm runtime or its limits.
+internal static partial class FoundryModel
+{
+    public static SwarmOptions RunOptions => new() { MaxConcurrency = 2, MaxTurns = 30, Timeout = TimeSpan.FromMinutes(5) };
+}
+
 internal static class ArticleAgents
 {
     public static Swarm Build(Func<string, IChatClient> clientFor, SwarmOptions options, bool article = true,
-        Func<AIAgent, AIAgent>? wrapAgent = null)
+        Func<AIAgent, AIAgent>? wrapAgent = null, AIAgent? writer = null)
     {
         var deliverable = article ? "article" : "requested deliverable";
-        var format = article ? "" : " Follow the objective's requested format and language. Do not invent citations.";
         return SwarmBuilder.Create()
         .WithCoordinator(CreateAgent("coordinator", $"""
             Delegate the {deliverable}; do not write it yourself. On the Objective, call swarm_create_task once
@@ -32,16 +37,7 @@ internal static class ArticleAgents
             even if your research task is already complete. Do not repeat findings or publish a separate
             completion message; swarm_complete_task already notifies the coordinator. Ignore unrelated open tasks.
             """))
-        .AddAgent("writer", CreateAgent("writer", $"""
-            Call swarm_claim_task for the open writing task and work on it only if success is true.
-            Use swarm_publish to communicate. If the researcher's findings are missing, send one
-            Question to ["researcher"] and end your turn to wait for the reply. Publish the draft as an Artifact
-            to ["reviewer"] with the writing taskId. If asked for a correction, send a revised Artifact
-            to ["reviewer"] in reply. After the reviewer's approval Decision, send the approved full {deliverable}
-            unchanged as an Artifact to ["coordinator"] with replyTo set to that Decision ID and the writing
-            taskId, then use swarm_complete_task on the writing task.
-            Do not resend drafts, announce progress or completion, or create tasks while waiting.{format}
-            """))
+        .AddAgent("writer", writer ?? CreateAgent("writer", ArticleWriter.Instructions(article)))
         .AddAgent("reviewer", CreateAgent("reviewer", """
             Ignore open tasks. Review only draft Artifacts from the writer; if no draft has arrived, end your
             turn without publishing. Do not ask for a draft. Check technical accuracy,

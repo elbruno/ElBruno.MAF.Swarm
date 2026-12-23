@@ -1,17 +1,15 @@
-using System.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.ServiceDiscovery;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 
 namespace Microsoft.Extensions.Hosting;
 
-// Adds common Aspire services: service discovery, resilience, health checks, and OpenTelemetry.
+// Adds common Aspire services: service discovery, health checks, and OpenTelemetry.
 // This project should be referenced by each service project in your solution.
 // To learn more about using this project, see https://aka.ms/aspire/service-defaults
 public static class Extensions
@@ -27,20 +25,11 @@ public static class Extensions
 
         builder.Services.AddServiceDiscovery();
 
-        builder.Services.ConfigureHttpClientDefaults(http =>
-        {
-            // Turn on resilience by default
-            http.AddStandardResilienceHandler();
-
-            // Turn on service discovery by default
-            http.AddServiceDiscovery();
-        });
-
-        // Uncomment the following to restrict the allowed schemes for service discovery.
-        // builder.Services.Configure<ServiceDiscoveryOptions>(options =>
-        // {
-        //     options.AllowedSchemes = ["https"];
-        // });
+        // Neither paid Responses requests nor Blackboard mutations are safe to retry or redirect.
+        builder.Services.AddHttpClient("studio", client => client.Timeout = Timeout.InfiniteTimeSpan)
+            .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+            .AddServiceDiscovery()
+            .AddHttpMessageHandler(() => new LocalServiceHandler());
 
         return builder;
     }
@@ -58,7 +47,8 @@ public static class Extensions
             {
                 metrics.AddAspNetCoreInstrumentation()
                     .AddHttpClientInstrumentation()
-                    .AddRuntimeInstrumentation();
+                    .AddRuntimeInstrumentation()
+                    .AddMeter("Experimental.ModelContextProtocol");
             })
             .WithTracing(tracing =>
             {
@@ -68,29 +58,22 @@ public static class Extensions
                         tracing.Filter = context =>
                             !context.Request.Path.StartsWithSegments(HealthEndpointPath)
                             && !context.Request.Path.StartsWithSegments(AlivenessEndpointPath)
+                            && !context.Request.Path.StartsWithSegments("/readiness")
                     )
-                    // Uncomment the following line to enable gRPC instrumentation (requires the OpenTelemetry.Instrumentation.GrpcNetClient package)
-                    //.AddGrpcClientInstrumentation()
-                    .AddHttpClientInstrumentation(options => options.FilterHttpRequestMessage = _ => !IsSwarmTransport());
+                    // Keep the local distributed hops, not private provider URLs.
+                    .AddHttpClientInstrumentation(options => options.FilterHttpRequestMessage = request => request.RequestUri?.IsLoopback == true)
+                    .AddSource("Experimental.ModelContextProtocol");
             });
 
         builder.AddOpenTelemetryExporters();
-
         return builder;
     }
 
-    // Logical AI spans carry the useful metadata; raw transport spans could include a private project URL.
-    private static bool IsSwarmTransport()
+    private sealed class LocalServiceHandler : DelegatingHandler
     {
-        for (var activity = Activity.Current; activity is not null; activity = activity.Parent)
-        {
-            if (activity.Source.Name == "ElBruno.MAF.Swarm")
-            {
-                return true;
-            }
-        }
-
-        return false;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            request.RequestUri is { IsLoopback: true, Scheme: "https" } ? base.SendAsync(request, cancellationToken)
+                : throw new HttpRequestException("Start both local services with Aspire.");
     }
 
     private static TBuilder AddOpenTelemetryExporters<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder

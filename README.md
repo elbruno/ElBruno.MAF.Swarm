@@ -45,7 +45,7 @@ flowchart LR
 | --- | --- | --- |
 | [01-HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) | The smallest real Swarm: a coordinator and two model-backed workers collaborating through the Blackboard in one short console program. | Required |
 | [02-FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) | Four agents with execution limits, provider diagnostics, real model usage and per-agent telemetry. | Required |
-| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | The graphical Playground for the same four real agents, launched with Aspire, with native GenAI traces. | Required to run; the UI opens without it |
+| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | Four real agents, with Writer in a separate ASP.NET Core service. Follow their collaboration in the Playground and Aspire GenAI traces. | Required to run; the UI opens without it |
 
 All samples use an existing Microsoft Foundry deployment and `AzureCliCredential`. They never fall back to scripted responses.
 
@@ -165,7 +165,7 @@ Requirements: the .NET 11 SDK, the [Aspire CLI](https://aspire.dev/get-started/i
 aspire run
 ```
 
-Open the `swarmstudio` endpoint from the Aspire dashboard, choose or write an objective, and press **Run**.
+Look for two healthy resources, `swarmstudio` and `writer`. Open the `swarmstudio` endpoint, choose or write an objective, and press **Run**. The distributed Writer is a source sample, not a feature of the published NuGet 0.1.0 packages.
 
 - Switching tabs, templates or themes keeps the current run and never calls a model. **Stop** cancels the run and keeps what happened; **Reset** clears the run and its telemetry and keeps your prompt.
 - Long document-like messages, such as the article drafts, appear as compact previews with **View**, **Expand**, and **Copy**. The final output and documents open in a dialog with a formatted **Preview** and the original **Markdown**.

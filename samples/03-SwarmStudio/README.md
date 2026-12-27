@@ -28,10 +28,12 @@ Use an existing project deployment that supports the Responses API and function 
 
 1. Authenticate with `az login` using an account with project inference permissions.
 2. From the repository root, run `dotnet run --file .\setup.cs`. Keep the existing values if already configured.
-3. Launch Studio through Aspire using the command above. Both services read the same development User Secrets (`ElBruno.MAF.Swarm-Development`) and use `AzureCliCredential`. No second setup or terminal is needed.
+3. Launch Studio through Aspire using the command above. The AppHost reads the repository-root `appsettings.Local.json` and passes the same Foundry and observability settings to both services. Both use `AzureCliCredential`; no second setup is needed.
 4. Edit or restore a template prompt, or choose **Custom**, then press **Run**. A run uses Azure resources and may incur charges.
 
 Authentication and provider failures appear as the run's error, for example "Azure CLI authentication failed. Run az login for the Foundry project tenant." They are distinct from the configuration-required panel, which appears before any run.
+
+Run `dotnet run --file .\setup.cs -- --verify` from the repository root to validate the effective settings, Azure CLI authentication context and Foundry deployment metadata without inference. This does not establish model-invocation authorization. Environment variables override the local JSON file; restart the AppHost after changing either source.
 
 The researcher uses the model's existing knowledge, not web search. The provider and credentials stay on the server. Studio uses fresh agents per run and the console sample's limits: two concurrent agents, 30 turns, five minutes and eight tool iterations per turn.
 
@@ -96,7 +98,7 @@ If Writer is unavailable, check the two resources and their health in Aspire. La
 
 ### Capture prompts and responses (Development only)
 
-To capture content in a local Development session, run `dotnet run --file .\setup.cs` from the repository root and answer **Y** under **Observability** (Enter keeps the current value; N disables it). This stores `Observability:EnableSensitiveData` in the shared User Secrets. Restart Studio for the change to take effect. While capture is active, Studio shows an amber **Sensitive telemetry enabled** indicator in every tab. To try it once without changing User Secrets, set the variable only for one session instead:
+To capture content in a local Development session, run `dotnet run --file .\setup.cs` from the repository root and answer **Y** under **Observability** (Enter keeps the current value; N disables it). This stores `Observability:EnableSensitiveData` in `appsettings.Local.json`. Restart Studio for the change to take effect. While capture is active, Studio shows an amber **Sensitive telemetry enabled** indicator in every tab. To try it once without changing the file, set the variable only for one session instead:
 
 ```powershell
 $env:Observability__EnableSensitiveData = 'true'

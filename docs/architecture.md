@@ -1,5 +1,11 @@
 # Architecture
 
+## Sample configuration and authentication
+
+Samples read non-secret application settings from the ignored repository-root `appsettings.Local.json`, then apply standard .NET environment-variable overrides. `Foundry:Endpoint`, `Foundry:Deployment` and `Observability:EnableSensitiveData` are settings, not credentials. The root `setup.cs` configures them and can verify Azure CLI authentication and Foundry deployment metadata without model inference.
+
+Local authentication remains `AzureCliCredential`, backed by Microsoft Entra ID and Azure RBAC. Aspire reads the shared local settings and passes the relevant values to the `swarmstudio` and `writer` processes as hierarchical environment variables. The Core and Dashboard libraries remain independent of Azure, configuration-file loading, Aspire and authentication.
+
 **Execution.** `SwarmBuilder` registers actual Microsoft Agent Framework `AIAgent` instances. `ChatClientAgent` and compatible agents that honor `ChatClientAgentRunOptions` receive Blackboard tools through `Microsoft.Extensions.AI`. Each run has a fresh Blackboard and one Agent Framework session per activated agent; agent instances and their configured clients are reused. Clients shared across runs must support concurrent use.
 
 **Blackboard and hybrid autonomy.** `swarm_publish` sends a broadcast or a message with structured recipients. Mentions determine delivery, not visibility: `swarm_read_messages` can read any message in the run, or only relevant messages, in pages of up to 50. Messages are immutable and assigned monotonically increasing sequence numbers. Optional reply and task IDs link related messages. `swarm_create_task` either assigns a participant or posts work for anyone to claim. `swarm_claim_task` and `swarm_complete_task` update state atomically; only one agent can claim a task, and only its owner can complete it. An assignment already gives ownership, so no claim is needed. A claim returns `success`, `status` (`Claimed`, `AlreadyOwnedByYou`, `OwnedByAnotherAgent`, `AlreadyCompleted`, `TaskNotFound`), `owner` and `message`; only `Claimed` changes state or publishes a message. Claims and completions notify the task creator.

@@ -3,6 +3,10 @@ using Microsoft.Extensions.AI;
 using SwarmStudio.Writer;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddSingleton<IChatClient>(_ => FoundryModel.Create(
-    new Uri(builder.Configuration["Foundry:Endpoint"]!.Trim()), builder.Configuration["Foundry:Deployment"]!.Trim(), disableRetries: true));
+if (FoundryModel.IsProjectEndpoint(builder.Configuration["Foundry:Endpoint"]?.Trim() ?? "", out var endpoint) &&
+    !string.IsNullOrWhiteSpace(builder.Configuration["Foundry:Deployment"]))
+{
+    var deployment = builder.Configuration["Foundry:Deployment"]!.Trim();
+    builder.Services.AddSingleton<IChatClient>(_ => FoundryModel.Create(endpoint, deployment, disableRetries: true));
+}
 WriterApp.Build(builder).Run();

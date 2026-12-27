@@ -28,7 +28,7 @@ internal static class StudioObservability
                 }));
 
     public static bool EnableSensitiveData(IHostEnvironment environment, IConfiguration configuration) =>
-        environment.IsDevelopment() && configuration.GetValue<bool>("Observability:EnableSensitiveData");
+        environment.IsDevelopment() && bool.TryParse(configuration["Observability:EnableSensitiveData"], out var enabled) && enabled;
 
     public static AIAgent InstrumentAgent(AIAgent agent, bool enableSensitiveData) => agent.AsBuilder()
         .UseOpenTelemetry(sourceName: AgentSource, configure: telemetry => telemetry.EnableSensitiveData = enableSensitiveData)

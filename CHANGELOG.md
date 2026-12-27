@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Local Foundry endpoint, deployment and observability settings now use ignored root `appsettings.Local.json`, with environment-variable overrides. `setup.cs --migrate` safely imports recognized settings from the previous User Secrets store; samples authenticate separately with `AzureCliCredential`.
 - Swarm Studio now launches Writer as a separate .NET 11 service through Aspire. Web sends turns over Responses and serves turn-scoped Blackboard tools over MCP. This is sample code only, with no Core or Dashboard API changes.
 - Swarm Studio and the samples run real model-backed agents only. The offline simulation, scripted chat client, provider selector and speed selector were removed.
 - HelloSwarm is now a minimal real example: a coordinator and two workers on Microsoft Foundry with `AzureCliCredential`.

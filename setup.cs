@@ -1,85 +1,214 @@
-// ElBruno.MAF.Swarm local development configuration.
-// Run from anywhere: dotnet run --file .\setup.cs
-// Stores values in .NET User Secrets. It never connects to Azure or calls a model.
+// Configure shared, non-secret local settings for the samples.
+// Run from the repository root: dotnet run --file .\setup.cs
+#:package Azure.AI.Projects
+#:package Azure.Identity
+#:package Microsoft.Extensions.Configuration
+#:package Microsoft.Extensions.Configuration.EnvironmentVariables
+#:package Microsoft.Extensions.Configuration.Json
+
+using Azure;
+using Azure.Core;
+using Microsoft.Extensions.Configuration;
 using System.Diagnostics;
 using System.Text.Json;
+using System.Text.Json.Nodes;
+using Azure.AI.Projects;
+using Azure.Identity;
 
 const string SecretsId = "ElBruno.MAF.Swarm-Development";
-
-// Every local development setting lives here. Add entries when a sample or Aspire app needs a new value.
-Setting[] settings =
-[
-    new("Microsoft Foundry", "Foundry:Endpoint", "Project Endpoint", IsProjectEndpoint,
-        "Enter the Foundry project endpoint: https://<resource>.services.ai.azure.com/api/projects/<project>."),
-    new("Microsoft Foundry", "Foundry:Deployment", "Deployment Name", value => value.Length > 0,
-        "A deployment name is required."),
-];
-
-// Projects that read these settings. Each one must declare <UserSecretsId>ElBruno.MAF.Swarm-Development</UserSecretsId>.
-string[] projects =
-[
-    Path.Combine("samples", "02-FoundrySwarm", "FoundrySwarm.csproj"),
-    Path.Combine("samples", "03-SwarmStudio", "SwarmStudio.Web", "SwarmStudio.Web.csproj"),
-    Path.Combine("samples", "03-SwarmStudio", "SwarmStudio.Writer", "SwarmStudio.Writer.csproj"),
-];
-
-Console.CancelKeyPress += (_, e) =>
-{
-    e.Cancel = true;
-    Console.WriteLine();
-    Console.WriteLine("Configuration cancelled. No changes were saved.");
-    Environment.Exit(130);
-};
-
-Console.WriteLine(new string('=', 50));
-Console.WriteLine(" ElBruno.MAF.Swarm");
-Console.WriteLine(" Local Development Configuration");
-Console.WriteLine(new string('=', 50));
+const string EndpointKey = "Foundry:Endpoint";
+const string DeploymentKey = "Foundry:Deployment";
+const string SensitiveKey = "Observability:EnableSensitiveData";
+const string FileName = "appsettings.Local.json";
 
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
-foreach (var project in projects)
+var path = Path.Combine(root, FileName);
+var command = args.Length == 0 ? "configure" : args[0];
+if (args.Length > 1 || command is not ("configure" or "--migrate" or "--verify"))
 {
-    var path = Path.Combine(root, project);
-    if (!File.Exists(path) || !File.ReadAllText(path).Contains($"<UserSecretsId>{SecretsId}</UserSecretsId>"))
-    {
-        Console.Error.WriteLine($"Warning: {project} does not use UserSecretsId '{SecretsId}'.");
-    }
-}
-
-Dictionary<string, string> current;
-try
-{
-    var json = RunUserSecrets("list", "--json", "--id", SecretsId);
-    var start = json.IndexOf("//BEGIN", StringComparison.Ordinal) + "//BEGIN".Length;
-    var end = json.IndexOf("//END", StringComparison.Ordinal);
-    using var document = JsonDocument.Parse(json[start..end]);
-    current = document.RootElement.EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString() ?? "");
-}
-catch (Exception error) when (error is InvalidOperationException or JsonException or ArgumentOutOfRangeException)
-{
-    Console.Error.WriteLine($"Could not read User Secrets: {error.Message}");
+    Console.Error.WriteLine("Usage: dotnet run --file .\\setup.cs [--migrate|--verify]");
     return 1;
 }
 
-var newValues = new Dictionary<string, string>();
-string? group = null;
-foreach (var setting in settings)
+if (!TryReadLocalSettings(path, out var settings, out var readError))
 {
-    if (setting.Group != group)
+    Console.Error.WriteLine(readError);
+    return 1;
+}
+
+if (command == "--migrate")
+{
+    return MigrateLegacySettings(path, settings);
+}
+
+if (command == "--verify")
+{
+    return Verify(path);
+}
+
+return Configure(path, settings);
+
+static bool TryReadLocalSettings(string path, out JsonObject settings, out string error)
+{
+    settings = [];
+    error = "";
+    if (!File.Exists(path))
     {
-        group = setting.Group;
-        Console.WriteLine();
-        Console.WriteLine(group);
+        return true;
     }
 
-    current.TryGetValue(setting.Key, out var existing);
-    Console.WriteLine();
-    Console.WriteLine(setting.Label);
-    Console.WriteLine(string.IsNullOrEmpty(existing) ? "(not configured)" : "(configured)");
-
-    while (true)
+    try
     {
-        Console.Write(string.IsNullOrEmpty(existing) ? "New value: " : "New value [Enter to keep]: ");
+        settings = JsonNode.Parse(File.ReadAllText(path)) as JsonObject
+            ?? throw new JsonException("The root JSON value must be an object.");
+                if (settings["Foundry"] is not null and not JsonObject ||
+                    settings["Observability"] is not null and not JsonObject)
+                {
+                    throw new JsonException("Configuration sections must be JSON objects.");
+                }
+
+                if (settings["Foundry"] is JsonObject foundry &&
+                    (foundry["Endpoint"] is not null and not JsonValue ||
+                     foundry["Deployment"] is not null and not JsonValue ||
+                     foundry["Endpoint"] is JsonValue endpoint && !endpoint.TryGetValue<string>(out _) ||
+                     foundry["Deployment"] is JsonValue deployment && !deployment.TryGetValue<string>(out _)))
+                {
+                    throw new JsonException("Foundry endpoint and deployment settings must be strings.");
+                }
+
+                if (settings["Observability"] is JsonObject observability &&
+                    observability["EnableSensitiveData"] is JsonValue sensitive &&
+                    !bool.TryParse(sensitive.ToString(), out _))
+        {
+            throw new JsonException("Observability:EnableSensitiveData must be true or false.");
+        }
+
+        return true;
+    }
+    catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException)
+    {
+        error = $"Could not read {Path.GetFileName(path)}. Check that the file is readable, valid JSON, and has a JSON object at its root.";
+        return false;
+    }
+}
+
+int MigrateLegacySettings(string path, JsonObject settings)
+{
+    string raw;
+    try
+    {
+        raw = Run("dotnet", "user-secrets", "list", "--json", "--id", SecretsId);
+    }
+    catch (InvalidOperationException)
+    {
+        Console.Error.WriteLine("Could not read the legacy User Secrets store. No configuration was changed.");
+        return 1;
+    }
+
+    Dictionary<string, string> legacy;
+    try
+    {
+        var start = raw.IndexOf("//BEGIN", StringComparison.Ordinal) + "//BEGIN".Length;
+        var end = raw.IndexOf("//END", start, StringComparison.Ordinal);
+        if (start < "//BEGIN".Length || end < 0)
+        {
+            throw new JsonException();
+        }
+
+        using var document = JsonDocument.Parse(raw[start..end]);
+        legacy = document.RootElement.EnumerateObject()
+            .Where(property => property.Value.ValueKind == JsonValueKind.String)
+            .ToDictionary(property => property.Name, property => property.Value.GetString() ?? "", StringComparer.Ordinal);
+    }
+    catch (JsonException)
+    {
+        Console.Error.WriteLine("The legacy User Secrets data was not valid JSON. No configuration was changed.");
+        return 1;
+    }
+
+    var changed = false;
+    var migrated = new List<string>();
+    var ignored = new List<string>();
+    foreach (var key in new[] { EndpointKey, DeploymentKey, SensitiveKey })
+    {
+        if (!legacy.TryGetValue(key, out var value))
+        {
+            continue;
+        }
+
+        if (!IsValidLegacyValue(key, value))
+        {
+            ignored.Add(key);
+            continue;
+        }
+
+        if (TryGet(settings, key, out _))
+        {
+            Console.WriteLine($"[PRESERVED] {key}");
+            continue;
+        }
+
+        Set(settings, key, value);
+        migrated.Add(key);
+        changed = true;
+    }
+
+    foreach (var key in legacy.Keys.Except([EndpointKey, DeploymentKey, SensitiveKey], StringComparer.Ordinal))
+    {
+        ignored.Add(key);
+    }
+
+    if (changed && !TrySave(path, settings))
+    {
+        return 1;
+    }
+
+    foreach (var key in migrated)
+    {
+        Console.WriteLine($"[MIGRATED] {key}");
+    }
+
+    foreach (var key in ignored.Distinct(StringComparer.Ordinal))
+    {
+        Console.WriteLine($"[IGNORED] {key}");
+    }
+
+    Console.WriteLine(changed ? "Legacy non-secret settings migrated." : "No new recognized settings to migrate.");
+    Console.WriteLine("The legacy User Secrets store was not modified.");
+    return 0;
+}
+
+int Configure(string path, JsonObject settings)
+{
+    Console.WriteLine("ElBruno.MAF.Swarm local configuration");
+    Console.WriteLine($"Configuration file: {path}");
+    Console.WriteLine("These application settings are not authentication credentials.");
+    Console.WriteLine("The file is local-only and is ignored by Git.");
+
+    var endpoint = Prompt("Foundry Project Endpoint", TryGet(settings, EndpointKey, out var existingEndpoint) ? existingEndpoint : null,
+        IsProjectEndpoint, "Use an HTTPS project endpoint ending in /api/projects/<project>.");
+    if (endpoint is null)
+    {
+        return 1;
+    }
+
+    var deployment = Prompt("Foundry Model Deployment Name", TryGet(settings, DeploymentKey, out var existingDeployment) ? existingDeployment : null,
+        value => !string.IsNullOrWhiteSpace(value), "A deployment name is required.");
+    if (deployment is null)
+    {
+        return 1;
+    }
+
+    TryGet(settings, SensitiveKey, out var existingSensitive);
+    var sensitiveEnabled = bool.TryParse(existingSensitive, out var currentSensitive) && currentSensitive;
+    Console.WriteLine();
+    Console.WriteLine("Sensitive telemetry can include prompts, instructions, model responses and tool arguments.");
+    Console.WriteLine("It is effective only in Development and is disabled by default.");
+    Console.WriteLine($"Current value: {(sensitiveEnabled ? "Enabled" : "Disabled")}");
+    bool? choice = null;
+    while (choice is null)
+    {
+        Console.Write("Capture sensitive telemetry? (Y/N, Enter to keep): ");
         var input = Console.ReadLine();
         if (input is null)
         {
@@ -88,135 +217,203 @@ foreach (var setting in settings)
             return 1;
         }
 
-        input = input.Trim();
-        if (input.Length == 0 && !string.IsNullOrEmpty(existing))
+        choice = input.Trim().ToLowerInvariant() switch
         {
-            break;
+            "" => sensitiveEnabled,
+            "y" or "yes" or "true" or "1" => true,
+            "n" or "no" or "false" or "0" => false,
+            _ => null
+        };
+        if (choice is null)
+        {
+            Console.WriteLine("Enter Y or N, or press Enter to keep the current value.");
         }
-
-        if (input.Length == 0)
+        else if (input.Trim().Length == 0 && existingSensitive is null && !File.Exists(path))
         {
-            Console.WriteLine("A value is required.");
-        }
-        else if (!setting.IsValid(input))
-        {
-            Console.WriteLine(setting.Hint);
-        }
-        else
-        {
-            if (input != existing)
-            {
-                newValues[setting.Key] = input;
-            }
-
-            break;
+            choice = false;
         }
     }
-}
 
-// Optional Development-only observability switch, stored as canonical true/false.
-const string SensitiveKey = "Observability:EnableSensitiveData";
-current.TryGetValue(SensitiveKey, out var storedSensitive);
-var sensitiveEnabled = bool.TryParse(storedSensitive, out var parsedSensitive) && parsedSensitive;
-Console.WriteLine();
-Console.WriteLine("Observability");
-Console.WriteLine();
-Console.WriteLine("Capture GenAI prompts and responses in Aspire (Development only)");
-Console.WriteLine("Sensitive telemetry may include prompts, instructions, model responses and tool arguments.");
-Console.WriteLine("Use only with trusted local development data and telemetry destinations.");
-Console.WriteLine($"Current value: {(sensitiveEnabled ? "Enabled" : "Disabled")}");
-while (true)
-{
-    Console.Write("New value (Y/N, Enter to keep): ");
-    var input = Console.ReadLine();
-    if (input is null)
+    if (!IsProjectEndpoint(endpoint) || string.IsNullOrWhiteSpace(deployment))
     {
-        Console.WriteLine();
-        Console.WriteLine("Input closed. No changes were saved.");
+        Console.Error.WriteLine("Configuration is invalid. No changes were saved.");
         return 1;
     }
 
-    bool? choice = input.Trim().ToLowerInvariant() switch
+    var changed = !TryGet(settings, EndpointKey, out var savedEndpoint) || savedEndpoint != endpoint ||
+        !TryGet(settings, DeploymentKey, out var savedDeployment) || savedDeployment != deployment ||
+        !TryGet(settings, SensitiveKey, out var savedSensitive) || !bool.TryParse(savedSensitive, out var savedEnabled) ||
+        savedEnabled != choice.Value;
+    Set(settings, EndpointKey, endpoint);
+    Set(settings, DeploymentKey, deployment);
+    Set(settings, SensitiveKey, choice.Value ? "true" : "false");
+
+    if (changed && !TrySave(path, settings))
     {
-        "" => sensitiveEnabled,
-        "y" or "yes" or "true" or "1" => true,
-        "n" or "no" or "false" or "0" => false,
-        _ => null
-    };
-    if (choice is null)
-    {
-        Console.WriteLine("Enter Y, Yes, True or 1 to enable; N, No, False or 0 to disable; or press Enter to keep the current value.");
-        continue;
+        return 1;
     }
 
-    var canonical = choice.Value ? "true" : "false";
-    if (input.Trim().Length > 0 && canonical != storedSensitive && (choice.Value || storedSensitive is not null))
+    Console.WriteLine(changed ? "Configuration saved." : "Configuration unchanged.");
+    Console.WriteLine("Authenticate with Azure CLI using: az login");
+    Console.WriteLine("Run a sample from the repository root, or start Studio with Aspire.");
+    if (changed)
     {
-        newValues[SensitiveKey] = canonical;
+        Console.WriteLine("Restart Swarm Studio for configuration changes to take effect.");
     }
 
-    break;
+    Console.WriteLine("No Azure connection or model inference was performed.");
+    return 0;
 }
 
-Console.WriteLine();
-Console.WriteLine("Updating configuration...");
-Console.WriteLine();
-try
+static string? Prompt(string label, string? existing, Func<string, bool> isValid, string hint)
 {
-    foreach (var key in settings.Select(setting => setting.Key).Append(SensitiveKey))
+    Console.WriteLine();
+    Console.WriteLine($"{label}: {(string.IsNullOrWhiteSpace(existing) ? "(not configured)" : existing)}");
+    while (true)
     {
-        if (newValues.TryGetValue(key, out var value))
+        Console.Write(string.IsNullOrWhiteSpace(existing) ? "Value: " : "Value [Enter to keep]: ");
+        var input = Console.ReadLine();
+        if (input is null)
         {
-            RunUserSecrets("set", key, value, "--id", SecretsId);
-            Console.WriteLine($"[UPDATED] {key}");
+            Console.WriteLine();
+            Console.WriteLine("Input closed. No changes were saved.");
+            return null;
         }
-        else
+
+        input = input.Trim();
+        if (input.Length == 0 && !string.IsNullOrWhiteSpace(existing))
         {
-            Console.WriteLine($"[UNCHANGED] {key}");
+            return existing;
         }
+
+        if (input.Length > 0 && isValid(input))
+        {
+            return input;
+        }
+
+        Console.WriteLine(input.Length == 0 ? "A value is required." : hint);
     }
 }
-catch (InvalidOperationException error)
+
+int Verify(string path)
 {
-    Console.Error.WriteLine($"Could not save User Secrets: {error.Message}");
-    return 1;
+    var configuration = new ConfigurationBuilder()
+        .AddJsonFile(path, optional: true, reloadOnChange: false)
+        .AddEnvironmentVariables()
+        .Build();
+    var endpointText = configuration[EndpointKey]?.Trim();
+    var deploymentName = configuration[DeploymentKey]?.Trim();
+    var sensitive = configuration[SensitiveKey] ?? "false";
+    if (string.IsNullOrWhiteSpace(endpointText) || string.IsNullOrWhiteSpace(deploymentName) ||
+        !IsProjectEndpoint(endpointText) || !bool.TryParse(sensitive.Length == 0 ? "false" : sensitive, out _))
+    {
+        Console.Error.WriteLine("Configuration is missing or invalid. Run dotnet run --file .\\setup.cs to configure it.");
+        return 1;
+    }
+
+    Console.WriteLine("[PASS] Application configuration is valid.");
+    var credential = new AzureCliCredential();
+    try
+    {
+        _ = credential.GetToken(new TokenRequestContext(["https://ai.azure.com/.default"]));
+    }
+    catch (Exception error) when (error is CredentialUnavailableException or AuthenticationFailedException)
+    {
+        Console.Error.WriteLine("[FAIL] Azure CLI is unavailable or has no usable authenticated subscription. Run az login and select an active subscription.");
+        return 2;
+    }
+
+    Console.WriteLine("[PASS] Azure CLI authentication context is available.");
+    try
+    {
+        var client = new AIProjectClient(new Uri(endpointText), credential);
+        var deployments = client.Deployments.GetDeployments();
+        var deploymentFound = deployments.Any(item => string.Equals(item.Name, deploymentName, StringComparison.OrdinalIgnoreCase));
+        if (!deploymentFound)
+        {
+            Console.Error.WriteLine("[FAIL] Foundry project metadata was accessible, but the configured deployment was not found.");
+            return 3;
+        }
+
+        Console.WriteLine("[PASS] Foundry project deployment metadata is accessible.");
+        Console.WriteLine("[PASS] Configured deployment exists.");
+        Console.WriteLine("[NOT TESTED] Model inference authorization.");
+        return 0;
+    }
+    catch (Exception error) when (error is AuthenticationFailedException or RequestFailedException or HttpRequestException or InvalidOperationException)
+    {
+        Console.Error.WriteLine($"[FAIL] Foundry project metadata verification failed ({error.GetType().Name}). Check the project endpoint, network access and project RBAC.");
+        return 3;
+    }
 }
 
-Console.WriteLine();
-Console.WriteLine("Configuration completed successfully.");
-if (newValues.ContainsKey(SensitiveKey))
+bool IsValidLegacyValue(string key, string value) => key switch
 {
-    Console.WriteLine("Restart Swarm Studio for the observability change to take effect.");
-}
+    EndpointKey => IsProjectEndpoint(value),
+    DeploymentKey => !string.IsNullOrWhiteSpace(value),
+    SensitiveKey => bool.TryParse(value, out _),
+    _ => false
+};
 
-return 0;
-
-// Matches the FoundrySwarm check: an absolute HTTPS URI ending in /api/projects/<project>.
 static bool IsProjectEndpoint(string value) =>
     Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
     uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) is [.., var api, var projects, _] &&
     api.Equals("api", StringComparison.OrdinalIgnoreCase) && projects.Equals("projects", StringComparison.OrdinalIgnoreCase);
 
-static string RunUserSecrets(params string[] arguments)
+static bool TryGet(JsonObject settings, string key, out string value)
 {
-    var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
-    start.ArgumentList.Add("user-secrets");
+    var parts = key.Split(':');
+    var node = settings[parts[0]]?[parts[1]];
+    value = node?.ToString() ?? "";
+    return node is not null;
+}
+
+static void Set(JsonObject settings, string key, string value)
+{
+    var parts = key.Split(':');
+    var section = settings[parts[0]] as JsonObject;
+    if (section is null)
+    {
+        section = [];
+        settings[parts[0]] = section;
+    }
+
+    section[parts[1]] = value;
+}
+
+static bool TrySave(string path, JsonObject settings)
+{
+    var temporaryPath = path + ".tmp";
+    try
+    {
+        File.WriteAllText(temporaryPath, settings.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + Environment.NewLine);
+        File.Move(temporaryPath, path, overwrite: true);
+        return true;
+    }
+    catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+    {
+        Console.Error.WriteLine($"Could not save {Path.GetFileName(path)}. No configuration was changed.");
+        if (File.Exists(temporaryPath))
+        {
+            File.Delete(temporaryPath);
+        }
+
+        return false;
+    }
+}
+
+static string Run(string file, params string[] arguments)
+{
+    var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true };
     foreach (var argument in arguments)
     {
         start.ArgumentList.Add(argument);
     }
 
-    using var process = Process.Start(start) ?? throw new InvalidOperationException("Could not start 'dotnet user-secrets'.");
-    var drain = process.StandardError.ReadToEndAsync();
+    using var process = Process.Start(start) ?? throw new InvalidOperationException();
+    var stderr = process.StandardError.ReadToEndAsync();
     var output = process.StandardOutput.ReadToEnd();
     process.WaitForExit();
-    _ = drain.GetAwaiter().GetResult();
-    if (process.ExitCode != 0)
-    {
-        throw new InvalidOperationException($"'dotnet user-secrets {arguments[0]}' exited with code {process.ExitCode}.");
-    }
-
-    return output;
+    _ = stderr.GetAwaiter().GetResult();
+    return process.ExitCode == 0 ? output : throw new InvalidOperationException();
 }
-
-record Setting(string Group, string Key, string Label, Func<string, bool> IsValid, string Hint);

@@ -6,15 +6,30 @@ using ElBruno.MAF.Swarm;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
+using System.Text.Json;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-// 1. Read the Foundry project endpoint and deployment that setup.cs stored in User Secrets.
-var settings = new ConfigurationBuilder().AddUserSecrets<Program>(optional: true).Build();
-if (!Uri.TryCreate(settings["Foundry:Endpoint"], UriKind.Absolute, out var endpoint) ||
-    settings["Foundry:Deployment"] is not { Length: > 0 } deployment)
+// 1. Read shared local application settings, then apply environment-variable overrides.
+IConfiguration settings;
+try
 {
-    Console.Error.WriteLine("Microsoft Foundry configuration required. Run dotnet run --file .\\setup.cs, then az login.");
+    settings = new ConfigurationBuilder()
+        .AddJsonFile("appsettings.Local.json", optional: true)
+        .AddEnvironmentVariables()
+        .Build();
+}
+catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
+{
+    Console.Error.WriteLine("Could not read appsettings.Local.json. Check that the file is readable and contains valid JSON.");
+    return 2;
+}
+
+var endpointSetting = settings["Foundry:Endpoint"];
+var deployment = settings["Foundry:Deployment"]?.Trim();
+if (!IsProjectEndpoint(endpointSetting, out var endpoint) || string.IsNullOrWhiteSpace(deployment))
+{
+    Console.Error.WriteLine("Microsoft Foundry configuration required or invalid. Run dotnet run --file .\\setup.cs, then az login.");
     return 2;
 }
 
@@ -59,3 +74,17 @@ var result = await swarm.RunAsync(objective, evt =>
 
 Console.WriteLine($"{Environment.NewLine}Status: {result.Status}{Environment.NewLine}{result.Output}");
 return result.Status == SwarmRunStatus.Completed ? 0 : 1;
+
+static bool IsProjectEndpoint(string? value, out Uri endpoint)
+{
+    endpoint = null!;
+    if (!Uri.TryCreate(value, UriKind.Absolute, out var parsed) || parsed.Scheme != Uri.UriSchemeHttps ||
+        parsed.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) is not [.., var api, var projects, _] ||
+        !api.Equals("api", StringComparison.OrdinalIgnoreCase) || !projects.Equals("projects", StringComparison.OrdinalIgnoreCase))
+    {
+        return false;
+    }
+
+    endpoint = parsed;
+    return true;
+}

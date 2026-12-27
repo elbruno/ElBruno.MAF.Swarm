@@ -8,6 +8,7 @@ $PSNativeCommandUseErrorActionPreference = $true
 
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
+    $repoRoot = (Get-Location).Path
     $solution = 'ElBruno.MAF.Swarm.slnx'
     $core = 'src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj'
     $dashboard = 'src/ElBruno.MAF.Swarm.Dashboard/ElBruno.MAF.Swarm.Dashboard.csproj'
@@ -29,23 +30,33 @@ try {
     $versionProperty = "-p:Version=$Version"
     dotnet restore $solution $versionProperty
     dotnet build $solution -c Release --no-restore $versionProperty
-    # The samples run real agents, so CI checks the credential-free path instead: with an empty User Secrets
-    # store (APPDATA is where .NET looks first), HelloSwarm must stop before inference and Studio must render
-    # its configuration-required state and serve the Dashboard assets. No model is called.
-    $noSecrets = [IO.Directory]::CreateTempSubdirectory('swarm-no-secrets-')
+    # Keep sample smoke checks independent of local files and environment overrides; neither sample may infer.
+    $noLocalConfiguration = [IO.Directory]::CreateTempSubdirectory('swarm-no-local-configuration-')
+    $settingNames = 'Foundry__Endpoint', 'Foundry__Deployment', 'Observability__EnableSensitiveData'
+    $savedSettings = @{}
+    foreach ($name in $settingNames) { $savedSettings[$name] = [Environment]::GetEnvironmentVariable($name) }
     $saved = $env:APPDATA, $env:ASPNETCORE_ENVIRONMENT
-    $env:APPDATA = $noSecrets.FullName
+    $env:APPDATA = $noLocalConfiguration.FullName
     $env:ASPNETCORE_ENVIRONMENT = 'Development'
+    foreach ($name in $settingNames) { Remove-Item "Env:\$name" -ErrorAction SilentlyContinue }
     try {
         $PSNativeCommandUseErrorActionPreference = $false
-        $hello = dotnet run --project samples/01-HelloSwarm/HelloSwarm.csproj -c Release --no-build 2>&1
-        if ($LASTEXITCODE -ne 2 -or "$hello" -notmatch 'configuration required') {
+        Push-Location $noLocalConfiguration.FullName
+        try {
+            $helloProject = Join-Path $repoRoot 'samples\01-HelloSwarm\HelloSwarm.csproj'
+            $hello = dotnet run --project $helloProject -c Release --no-build 2>&1
+            $helloExitCode = $LASTEXITCODE
+        }
+        finally {
+            Pop-Location
+        }
+        if ($helloExitCode -ne 2 -or "$hello" -notmatch 'configuration required') {
             throw "HelloSwarm must stop before inference without configuration: $hello"
         }
         $PSNativeCommandUseErrorActionPreference = $true
 
         $web = 'samples/03-SwarmStudio/SwarmStudio.Web'
-        $log = Join-Path $noSecrets.FullName 'studio.log'
+        $log = Join-Path $noLocalConfiguration.FullName 'studio.log'
         $studio = Start-Process dotnet -ArgumentList "bin/Release/net11.0/SwarmStudio.Web.dll", '--urls', 'http://127.0.0.1:0' `
             -WorkingDirectory $web -RedirectStandardOutput $log -RedirectStandardError "$log.err" -PassThru
         try {
@@ -77,7 +88,15 @@ try {
     }
     finally {
         $env:APPDATA, $env:ASPNETCORE_ENVIRONMENT = $saved
-        $noSecrets.Delete($true)
+        foreach ($name in $settingNames) {
+            if ($null -eq $savedSettings[$name]) {
+                Remove-Item "Env:\$name" -ErrorAction SilentlyContinue
+            }
+            else {
+                [Environment]::SetEnvironmentVariable($name, $savedSettings[$name])
+            }
+        }
+        $noLocalConfiguration.Delete($true)
     }
 
     foreach ($project in $core, $dashboard) {

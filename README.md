@@ -112,14 +112,19 @@ dotnet run --file .\setup.cs
 dotnet run --project .\samples\02-FoundrySwarm\FoundrySwarm.csproj
 ```
 
-`setup.cs` is the single local configuration entry point for every sample. It asks for the Foundry **project endpoint**, `https://<resource>.services.ai.azure.com/api/projects/<project>`, and the deployment name shown in Foundry (not the model name, unless they match). Press Enter to keep a current value. Values are stored in .NET User Secrets under the shared id `ElBruno.MAF.Swarm-Development`; `setup.cs` does not connect to Azure. It also offers an optional, Development-only **Observability** switch that lets Swarm Studio export prompts and responses to Aspire; it is disabled unless you answer Y (see [Swarm Studio traces](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#capture-prompts-and-responses-development-only)).
+`setup.cs` is the single local configuration entry point for every sample. It asks for the Foundry **project endpoint**, `https://<resource>.services.ai.azure.com/api/projects/<project>`, and the deployment name shown in Foundry (not the model name, unless they match). Press Enter to keep a current value. Application settings are stored in the ignored repository-root `appsettings.Local.json`; see [the example](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/appsettings.Local.example.json). This file contains no credentials. `setup.cs` does not connect to Azure. It also offers an optional, Development-only **Observability** switch that lets Swarm Studio export prompts and responses to Aspire; it is disabled for new configurations unless you answer Y (see [Swarm Studio traces](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#capture-prompts-and-responses-development-only)).
 
-Optionally, set the same values manually:
+Environment variables take precedence over the local file:
 
 ```powershell
-dotnet user-secrets set "Foundry:Endpoint" "<project-endpoint>" --id ElBruno.MAF.Swarm-Development
-dotnet user-secrets set "Foundry:Deployment" "<deployment>" --id ElBruno.MAF.Swarm-Development
+$env:Foundry__Endpoint = 'https://<resource>.services.ai.azure.com/api/projects/<project>'
+$env:Foundry__Deployment = '<deployment-name>'
+$env:Observability__EnableSensitiveData = 'false'
 ```
+
+For one-time migration from the previous shared User Secrets store, run `dotnet run --file .\setup.cs -- --migrate`. It copies only recognized non-secret settings, preserves existing local values, and does not remove the old store. Verify settings and Azure metadata without starting inference using `dotnet run --file .\setup.cs -- --verify`. The verification does not test model inference authorization.
+
+Application configuration is separate from authentication. Samples authenticate with `AzureCliCredential`, which uses the existing Azure CLI sign-in and Microsoft Entra ID. Azure RBAC controls access. Configuration values never contain access tokens or API keys.
 
 Pass a quoted article request after `--` to override the default topic. Add `--verbose` to print one line per model call (agent, call number, input and output tokens, duration); it is never part of the objective:
 

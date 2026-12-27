@@ -26,7 +26,7 @@ internal static class StudioFoundry
                     SetupSteps =
                     [
                         new("Configure your local development environment:", @"dotnet run --file .\setup.cs"),
-                        new("Authenticate with Azure:", "az login"),
+                        new("For default authentication only, sign in with Azure CLI:", "az login"),
                         new("Restart Swarm Studio after configuring the application.")
                     ]
                 });
@@ -45,33 +45,27 @@ internal static class StudioFoundry
         try
         {
             using var model = createModel();
-            options ??= FoundryModel.RunOptions;
-            await using var writer = RemoteWriter.Create(services, request, options.Timeout);
-            var meters = new Dictionary<string, FoundryChatClient>(StringComparer.OrdinalIgnoreCase);
-            var telemetry = new List<IDisposable>();
-            var swarm = ArticleAgents.Build(name =>
-            {
-                var meter = meters[name] = new FoundryChatClient(model, name, verbose: false, report: usage =>
-                    request.ReportModelMetrics?.Invoke(name, new(usage.Calls, usage.Input, usage.Output, usage.Total,
-                        usage.Duration, usage.UsageIncomplete, usage.Failure)
-                    {
-                        CachedInputTokens = usage.CachedInput,
-                        CachedInputIncomplete = usage.CachedInputIncomplete
-                    }));
-                var client = StudioObservability.InstrumentClient(meter, enableSensitiveData);
-                telemetry.Add(client);
-                return client;
-            }, options, article: false, writer: writer,
-                wrapAgent: agent =>
+            options ??= ArticleAgents.RunOptions;
+            await using var researcher = RemoteAgent.Create("researcher", services, request, options.Timeout);
+            await using var writer = RemoteAgent.Create("writer", services, request, options.Timeout);
+            await using var reviewer = RemoteAgent.Create("reviewer", services, request, options.Timeout);
+            var meter = new FoundryChatClient(model, "coordinator", verbose: false, report: usage =>
+                request.ReportModelMetrics?.Invoke("coordinator", new(usage.Calls, usage.Input, usage.Output, usage.Total,
+                    usage.Duration, usage.UsageIncomplete, usage.Failure)
                 {
-                    var instrumented = StudioObservability.InstrumentAgent(agent, enableSensitiveData);
-                    if (instrumented is IDisposable disposable)
-                    {
-                        telemetry.Add(disposable);
-                    }
-
-                    return instrumented;
-                });
+                    CachedInputTokens = usage.CachedInput,
+                    CachedInputIncomplete = usage.CachedInputIncomplete
+                }));
+            using var client = StudioObservability.InstrumentClient(meter, enableSensitiveData);
+            IDisposable? telemetry = null;
+            var swarm = ArticleAgents.Build(name => name == "coordinator" ? client :
+                throw new InvalidOperationException($"The {name} agent must be hosted by its Aspire worker service."),
+                options, article: false, wrapAgent: agent =>
+                {
+                    var coordinator = StudioObservability.InstrumentAgent(agent, enableSensitiveData);
+                    telemetry = coordinator as IDisposable;
+                    return coordinator;
+                }, researcher: researcher, writer: writer, reviewer: reviewer);
 
             SwarmResult result;
             try
@@ -83,11 +77,8 @@ internal static class StudioFoundry
             {
                 // The runtime seals its Blackboard on timeout/cancel. Drain outstanding model calls
                 // before releasing the run gate or disposing the shared client.
-                await Task.WhenAll(meters.Values.Select(meter => meter.CloseAsync()));
-                foreach (var disposable in telemetry)
-                {
-                    disposable.Dispose();
-                }
+                await meter.CloseAsync();
+                telemetry?.Dispose();
             }
 
             return result with
@@ -96,8 +87,10 @@ internal static class StudioFoundry
             };
 
             string SafeAgentError(string? name) =>
+                name == "researcher" ? researcher.Error ?? "The remote Researcher turn failed." :
                 name == "writer" ? writer.Error ?? "The remote Writer turn failed." :
-                name is not null && meters.TryGetValue(name, out var meter) && meter.Snapshot().Failure is { } failure
+                name == "reviewer" ? reviewer.Error ?? "The remote Reviewer turn failed." :
+                name == "coordinator" && meter.Snapshot().Failure is { } failure
                     ? failure : "The agent could not complete its turn. Check the deployment and tool support.";
         }
         catch (OperationCanceledException) when (request.CancellationToken.IsCancellationRequested)

@@ -47,7 +47,7 @@ if (string.IsNullOrWhiteSpace(objective))
     objective = defaultObjective;
 }
 
-var options = FoundryModel.RunOptions;
+var options = ArticleAgents.RunOptions;
 const int maxToolIterations = FoundryModel.MaxToolIterations;
 using var model = FoundryModel.Create(endpoint, deployment);
 // Each agent shares the model client through its own meter, placed inside its own tool-invocation loop.

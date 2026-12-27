@@ -15,7 +15,8 @@ builder.Services.AddSwarmDashboard();
 var telemetry = new StudioTelemetry(StudioObservability.EnableSensitiveData(builder.Environment, builder.Configuration));
 builder.Services.AddSingleton(telemetry);
 builder.Services.AddSingleton(services => StudioFoundry.Configure(builder.Configuration, (endpoint, deployment, request) =>
-    StudioFoundry.RunAsync(() => FoundryModel.Create(endpoint, deployment, disableRetries: true), services, request, telemetry.SensitiveData)));
+    StudioFoundry.RunAsync(() => FoundryModel.Create(endpoint, deployment, disableRetries: true,
+        apiKey: builder.Configuration["Foundry:ApiKey"]), services, request, telemetry.SensitiveData)));
 
 var app = builder.Build();
 

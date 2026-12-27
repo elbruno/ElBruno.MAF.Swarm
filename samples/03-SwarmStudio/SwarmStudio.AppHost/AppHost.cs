@@ -4,44 +4,62 @@ using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
+// Do not let the shared settings file supply Aspire secret parameters, or vice versa.
+using var settings = new ConfigurationManager();
 var localSettings = Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json");
 try
 {
-    builder.Configuration.AddJsonFile(localSettings, optional: true, reloadOnChange: false);
+    settings.AddJsonFile(localSettings, optional: true, reloadOnChange: false);
 }
 catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
 {
     throw new InvalidDataException("Could not read the repository-root appsettings.Local.json. Check that it is readable and contains valid JSON.", error);
 }
-builder.Configuration.AddEnvironmentVariables();
-if (builder.Configuration["Observability:EnableSensitiveData"] is { } sensitiveSetting &&
+settings.AddEnvironmentVariables();
+if (settings["Observability:EnableSensitiveData"] is { } sensitiveSetting &&
     !bool.TryParse(sensitiveSetting, out _))
 {
     Console.Error.WriteLine("Observability:EnableSensitiveData must be true or false. Sensitive telemetry is disabled for this run.");
-    builder.Configuration["Observability:EnableSensitiveData"] = "false";
+    settings["Observability:EnableSensitiveData"] = "false";
+}
+
+var foundryApiKey = builder.AddParameterFromConfiguration("foundryApiKey", "Parameters:foundryApiKey", secret: true);
+if (builder.ExecutionContext.IsRunMode)
+{
+    foundryApiKey.AsOptional();
 }
 
 var studio = builder.AddDotnetProject("swarmstudio", "../SwarmStudio.Web/SwarmStudio.Web.csproj", options => options.LaunchProfileName = "https")
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/health");
 
-var writer = builder.AddDotnetProject("writer", "../SwarmStudio.Writer/SwarmStudio.Writer.csproj")
-    .WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName)
-    .WithHttpsEndpoint(name: "https")
-    .WithHttpHealthCheck("/readiness")
-    .WithReference(studio);
-
-foreach (var key in new[] { "Foundry:Endpoint", "Foundry:Deployment", "Observability:EnableSensitiveData" })
+var workers = new[]
 {
-    if (builder.Configuration[key] is { } value)
-    {
-        var environmentKey = key.Replace(":", "__", StringComparison.Ordinal);
-        studio.WithEnvironment(environmentKey, value);
-        writer.WithEnvironment(environmentKey, value);
-    }
+    builder.AddDotnetProject("researcher", "../SwarmStudio.Researcher/SwarmStudio.Researcher.csproj"),
+    builder.AddDotnetProject("writer", "../SwarmStudio.Writer/SwarmStudio.Writer.csproj"),
+    builder.AddDotnetProject("reviewer", "../SwarmStudio.Reviewer/SwarmStudio.Reviewer.csproj")
+};
+
+foreach (var worker in workers)
+{
+    worker.WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName)
+        .WithHttpsEndpoint(name: "https")
+        .WithHttpHealthCheck("/readiness")
+        .WithReference(studio);
+    // Only Web waits. Workers call back to the Blackboard during turns, never at startup.
+    studio.WithReference(worker).WaitFor(worker);
 }
 
-// Writer only calls Studio during a turn, never during startup.
-studio.WithReference(writer).WaitFor(writer);
+foreach (var service in workers.Prepend(studio))
+{
+    service.WithEnvironment("Foundry__ApiKey", foundryApiKey);
+    foreach (var key in new[] { "Foundry:Endpoint", "Foundry:Deployment", "Observability:EnableSensitiveData" })
+    {
+        if (settings[key] is { } value)
+        {
+            service.WithEnvironment(key.Replace(":", "__", StringComparison.Ordinal), value);
+        }
+    }
+}
 
 builder.Build().Run();

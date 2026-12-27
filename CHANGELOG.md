@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Local Foundry endpoint, deployment and observability settings now use ignored root `appsettings.Local.json`, with environment-variable overrides. `setup.cs --migrate` safely imports recognized settings from the previous User Secrets store; samples authenticate separately with `AzureCliCredential`.
-- Swarm Studio now launches Writer as a separate .NET 11 service through Aspire. Web sends turns over Responses and serves turn-scoped Blackboard tools over MCP. This is sample code only, with no Core or Dashboard API changes.
+- Local Foundry endpoint, deployment and observability settings now use ignored root `appsettings.Local.json`, with environment-variable overrides. `setup.cs --migrate` imports recognized non-secret settings from the previous User Secrets store. Authentication defaults to `AzureCliCredential`.
+- Swarm Studio accepts the optional Aspire secret `Parameters:foundryApiKey`. Use `setup.cs --studio-key` to set, keep or replace it without echoing the key, or `--remove-studio-key` to remove it. Only the AppHost uses development User Secrets. A nonblank key selects resource-level Responses without fallback on failure; otherwise Studio uses the project client with `AzureCliCredential`.
+- Swarm Studio now launches Researcher, Writer and Reviewer as separate .NET 11 services through Aspire. Web keeps the Coordinator and authoritative Blackboard, sends worker turns over Responses and serves turn-scoped Blackboard tools over MCP. This is sample code only, with no Core or Dashboard API changes.
 - Swarm Studio and the samples run real model-backed agents only. The offline simulation, scripted chat client, provider selector and speed selector were removed.
 - HelloSwarm is now a minimal real example: a coordinator and two workers on Microsoft Foundry with `AzureCliCredential`.
 - Dashboard: editable `SwarmObjectiveTemplate` objectives, a `Custom` blank prompt, `SwarmProviderInfo` for the toolbar provider indicator and configuration-required state, prompt-caching metrics, and Light, Dark and System themes.

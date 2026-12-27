@@ -1,4 +1,4 @@
-// Configure shared, non-secret local settings for the samples.
+// Configure shared settings and, separately, the optional Studio secret.
 // Run from the repository root: dotnet run --file .\setup.cs
 #:package Azure.AI.Projects
 #:package Azure.Identity
@@ -9,13 +9,17 @@
 using Azure;
 using Azure.Core;
 using Microsoft.Extensions.Configuration;
+using System.ComponentModel;
 using System.Diagnostics;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Azure.AI.Projects;
 using Azure.Identity;
 
 const string SecretsId = "ElBruno.MAF.Swarm-Development";
+const string StudioSecretsId = "ElBruno.MAF.Swarm-Studio-AppHost";
+const string StudioKey = "Parameters:foundryApiKey";
 const string EndpointKey = "Foundry:Endpoint";
 const string DeploymentKey = "Foundry:Deployment";
 const string SensitiveKey = "Observability:EnableSensitiveData";
@@ -24,10 +28,15 @@ const string FileName = "appsettings.Local.json";
 var root = AppContext.GetData("EntryPointFileDirectoryPath") as string ?? Directory.GetCurrentDirectory();
 var path = Path.Combine(root, FileName);
 var command = args.Length == 0 ? "configure" : args[0];
-if (args.Length > 1 || command is not ("configure" or "--migrate" or "--verify"))
+if (args.Length > 1 || command is not ("configure" or "--migrate" or "--verify" or "--studio-key" or "--remove-studio-key"))
 {
-    Console.Error.WriteLine("Usage: dotnet run --file .\\setup.cs [--migrate|--verify]");
+    Console.Error.WriteLine("Usage: dotnet run --file .\\setup.cs [--migrate|--verify|--studio-key|--remove-studio-key]");
     return 1;
+}
+
+if (command is "--studio-key" or "--remove-studio-key")
+{
+    return ConfigureStudioKey(remove: command == "--remove-studio-key");
 }
 
 if (!TryReadLocalSettings(path, out var settings, out var readError))
@@ -47,6 +56,75 @@ if (command == "--verify")
 }
 
 return Configure(path, settings);
+
+static int ConfigureStudioKey(bool remove)
+{
+    try
+    {
+        if (remove)
+        {
+            RunSecrets(null, "remove", StudioKey, "--id", StudioSecretsId);
+            Console.WriteLine("Studio key removed. Without a parameter override, Studio uses Azure CLI.");
+        }
+        else
+        {
+            Console.Write("New Studio API key (hidden, Enter to keep the current setting): ");
+            var key = ReadHiddenLine()?.Trim();
+            if (key is null)
+            {
+                Console.Error.WriteLine("Input closed. Studio key unchanged.");
+                return 1;
+            }
+
+            if (key.Length == 0)
+            {
+                Console.WriteLine("Studio key unchanged.");
+                return 0;
+            }
+
+            // The CLI accepts JSON on stdin. Never put a credential in the process arguments.
+            var input = new JsonObject { [StudioKey] = key };
+            RunSecrets(input.ToJsonString(), "set", "--id", StudioSecretsId);
+            Console.WriteLine("Studio key saved in the AppHost's local User Secrets store.");
+        }
+    }
+    catch (Exception error) when (error is IOException or InvalidOperationException or Win32Exception or UnauthorizedAccessException)
+    {
+        Console.Error.WriteLine("Could not update the Studio key. Check dotnet user-secrets and local store permissions.");
+        return 1;
+    }
+
+    Console.WriteLine("Restart Swarm Studio for the change to take effect.");
+    return 0;
+}
+
+static string? ReadHiddenLine()
+{
+    if (Console.IsInputRedirected)
+    {
+        return Console.ReadLine();
+    }
+
+    var input = new StringBuilder();
+    while (true)
+    {
+        var key = Console.ReadKey(intercept: true);
+        if (key.Key == ConsoleKey.Enter)
+        {
+            Console.WriteLine();
+            return input.ToString();
+        }
+
+        if (key.Key == ConsoleKey.Backspace && input.Length > 0)
+        {
+            input.Length--;
+        }
+        else if (!char.IsControl(key.KeyChar))
+        {
+            input.Append(key.KeyChar);
+        }
+    }
+}
 
 static bool TryReadLocalSettings(string path, out JsonObject settings, out string error)
 {
@@ -97,7 +175,7 @@ int MigrateLegacySettings(string path, JsonObject settings)
     string raw;
     try
     {
-        raw = Run("dotnet", "user-secrets", "list", "--json", "--id", SecretsId);
+        raw = RunSecrets(null, "list", "--json", "--id", SecretsId);
     }
     catch (InvalidOperationException)
     {
@@ -254,7 +332,9 @@ int Configure(string path, JsonObject settings)
     }
 
     Console.WriteLine(changed ? "Configuration saved." : "Configuration unchanged.");
-    Console.WriteLine("Authenticate with Azure CLI using: az login");
+    Console.WriteLine("Default authentication: az login. For Studio only, set or replace a hidden key with:");
+    Console.WriteLine(@"dotnet run --file .\setup.cs -- --studio-key");
+    Console.WriteLine(@"Remove it with: dotnet run --file .\setup.cs -- --remove-studio-key");
     Console.WriteLine("Run a sample from the repository root, or start Studio with Aspire.");
     if (changed)
     {
@@ -268,7 +348,7 @@ int Configure(string path, JsonObject settings)
 static string? Prompt(string label, string? existing, Func<string, bool> isValid, string hint)
 {
     Console.WriteLine();
-    Console.WriteLine($"{label}: {(string.IsNullOrWhiteSpace(existing) ? "(not configured)" : existing)}");
+    Console.WriteLine($"{label}: {(string.IsNullOrWhiteSpace(existing) ? "(not configured)" : "(configured)")}");
     while (true)
     {
         Console.Write(string.IsNullOrWhiteSpace(existing) ? "Value: " : "Value [Enter to keep]: ");
@@ -312,6 +392,7 @@ int Verify(string path)
     }
 
     Console.WriteLine("[PASS] Application configuration is valid.");
+    Console.WriteLine("Checking Azure CLI and project metadata only. The optional Studio key is not tested.");
     var credential = new AzureCliCredential();
     try
     {
@@ -402,9 +483,15 @@ static bool TrySave(string path, JsonObject settings)
     }
 }
 
-static string Run(string file, params string[] arguments)
+static string RunSecrets(string? input, params string[] arguments)
 {
-    var start = new ProcessStartInfo(file) { RedirectStandardOutput = true, RedirectStandardError = true };
+    var start = new ProcessStartInfo("dotnet")
+    {
+        RedirectStandardInput = input is not null,
+        RedirectStandardOutput = true,
+        RedirectStandardError = true
+    };
+    start.ArgumentList.Add("user-secrets");
     foreach (var argument in arguments)
     {
         start.ArgumentList.Add(argument);
@@ -412,6 +499,12 @@ static string Run(string file, params string[] arguments)
 
     using var process = Process.Start(start) ?? throw new InvalidOperationException();
     var stderr = process.StandardError.ReadToEndAsync();
+    if (input is not null)
+    {
+        process.StandardInput.Write(input);
+        process.StandardInput.Close();
+    }
+
     var output = process.StandardOutput.ReadToEnd();
     process.WaitForExit();
     _ = stderr.GetAwaiter().GetResult();

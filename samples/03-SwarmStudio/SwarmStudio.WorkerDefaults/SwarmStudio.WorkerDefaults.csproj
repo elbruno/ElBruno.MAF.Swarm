@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="SwarmStudio.Web" />
+    <InternalsVisibleTo Include="ElBruno.MAF.Swarm.Tests" />
+    <Compile Include="..\..\02-FoundrySwarm\ArticleAgentInstructions.cs;..\..\02-FoundrySwarm\FoundryChatClient.cs;..\..\02-FoundrySwarm\FoundryModel.cs;..\SwarmStudio.Web\StudioObservability.cs"
+             Link="Shared\%(Filename)%(Extension)" />
+    <PackageReference Include="Azure.AI.Projects" />
+    <PackageReference Include="Azure.Identity" />
+    <PackageReference Include="Microsoft.Agents.AI" />
+    <PackageReference Include="Microsoft.Agents.AI.Foundry.Hosting.Responses" />
+    <PackageReference Include="Microsoft.Extensions.AI" />
+    <PackageReference Include="Microsoft.Extensions.AI.OpenAI" />
+    <PackageReference Include="ModelContextProtocol" />
+    <ProjectReference Include="..\SwarmStudio.ServiceDefaults\SwarmStudio.ServiceDefaults.csproj" />
+  </ItemGroup>
+</Project>

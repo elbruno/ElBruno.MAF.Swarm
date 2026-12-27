@@ -164,8 +164,8 @@ internal sealed class FoundryChatClient(IChatClient sharedClient, string agent, 
             {
                 return failure.Status switch
                 {
-                    401 => "Foundry authentication failed. Check your az login session and tenant.",
-                    403 => "Foundry denied access. Check your inference permissions on this project.",
+                    401 => "Foundry authentication failed. Check the configured Studio key or, if unset, your az login session and tenant.",
+                    403 => "Foundry denied access. Check inference permissions and whether the resource allows your authentication method.",
                     404 => "Foundry project or deployment not found. Check the settings in setup.cs.",
                     408 or 504 => "The Foundry request timed out.",
                     429 => "Foundry rate limit reached. Wait or check deployment quota before another run.",

@@ -4,48 +4,19 @@ using Microsoft.Extensions.AI;
 
 namespace FoundrySwarm;
 
-// The Writer service needs the model client but not the Swarm runtime or its limits.
-internal static partial class FoundryModel
-{
-    public static SwarmOptions RunOptions => new() { MaxConcurrency = 2, MaxTurns = 30, Timeout = TimeSpan.FromMinutes(5) };
-}
-
 internal static class ArticleAgents
 {
+    public static SwarmOptions RunOptions => new() { MaxConcurrency = 2, MaxTurns = 30, Timeout = TimeSpan.FromMinutes(5) };
+
     public static Swarm Build(Func<string, IChatClient> clientFor, SwarmOptions options, bool article = true,
-        Func<AIAgent, AIAgent>? wrapAgent = null, AIAgent? writer = null)
+        Func<AIAgent, AIAgent>? wrapAgent = null, AIAgent? writer = null, AIAgent? researcher = null,
+        AIAgent? reviewer = null)
     {
-        var deliverable = article ? "article" : "requested deliverable";
         return SwarmBuilder.Create()
-        .WithCoordinator(CreateAgent("coordinator", $"""
-            Delegate the {deliverable}; do not write it yourself. On the Objective, call swarm_create_task once
-            with assignee "researcher" for findings and once without assignee for the open writing task.
-            Task creation already notifies the agents: do not announce assignments, broadcast progress,
-            or ask agents to claim tasks assigned to them. The writer and reviewer collaborate directly.
-            End your turn if work is pending. Do not create more tasks on claim, progress, or completion
-            updates. When the reviewer has approved, both tasks are complete, and the writer has sent the
-            final {deliverable}, submit it verbatim with swarm_finish. If swarm_finish returns
-            accepted=false, end your turn and wait for the remaining task to complete.
-            Use swarm_read_messages to check missing context if needed.
-            """))
-        .AddAgent("researcher", CreateAgent("researcher", """
-            Your research task arrives as an Assignment, so it is already yours: start immediately without
-            claiming it. Identify a few accurate technical facts using your existing knowledge.
-            Do not claim to have browsed or give invented citations. Use swarm_publish to send one concise
-            Finding to ["writer"], then swarm_complete_task on your assigned research task.
-            If the writer asks a Question, send one Answer to ["writer"] with replyTo set to the question ID,
-            even if your research task is already complete. Do not repeat findings or publish a separate
-            completion message; swarm_complete_task already notifies the coordinator. Ignore unrelated open tasks.
-            """))
-        .AddAgent("writer", writer ?? CreateAgent("writer", ArticleWriter.Instructions(article)))
-        .AddAgent("reviewer", CreateAgent("reviewer", """
-            Ignore open tasks. Review only draft Artifacts from the writer; if no draft has arrived, end your
-            turn without publishing. Do not ask for a draft. Check technical accuracy,
-            clarity, and the objective. Use swarm_publish. If a correction is needed, send one Review to ["writer"] with
-            replyTo set to the draft ID and its taskId. Approve a good first or revised draft with a
-            Decision to ["writer", "coordinator"] with replyTo set to the approved draft ID and its taskId. If the revision is
-            still not acceptable, report Blocked to those same agents instead of requesting another revision.
-            """))
+        .WithCoordinator(CreateAgent("coordinator", ArticleAgentInstructions.Coordinator(article)))
+        .AddAgent("researcher", researcher ?? CreateAgent("researcher", ArticleAgentInstructions.Researcher))
+        .AddAgent("writer", writer ?? CreateAgent("writer", ArticleAgentInstructions.Writer(article)))
+        .AddAgent("reviewer", reviewer ?? CreateAgent("reviewer", ArticleAgentInstructions.Reviewer))
         .Build(options);
 
         AIAgent CreateAgent(string name, string instructions)

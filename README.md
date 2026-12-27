@@ -45,9 +45,9 @@ flowchart LR
 | --- | --- | --- |
 | [01-HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) | The smallest real Swarm: a coordinator and two model-backed workers collaborating through the Blackboard in one short console program. | Required |
 | [02-FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) | Four agents with execution limits, provider diagnostics, real model usage and per-agent telemetry. | Required |
-| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | Four real agents, with Writer in a separate ASP.NET Core service. Follow their collaboration in the Playground and Aspire GenAI traces. | Required to run; the UI opens without it |
+| [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | Web hosts the Coordinator and authoritative Blackboard. Researcher, Writer and Reviewer run as separate ASP.NET Core services. Follow their collaboration in the Playground and Aspire traces. | Azure CLI by default, or a Foundry API key; the UI opens without either |
 
-All samples use an existing Microsoft Foundry deployment and `AzureCliCredential`. They never fall back to scripted responses.
+All samples use an existing Microsoft Foundry deployment and use `AzureCliCredential` by default. Swarm Studio can instead use its optional Aspire API-key secret. No sample falls back to scripted responses.
 
 ## Installation
 
@@ -62,7 +62,7 @@ The Dashboard includes the core as a dependency, so a Blazor host only needs the
 
 ## Quick start
 
-The samples target .NET 11 and run real inference. You need the .NET 11 SDK, the [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli), and an existing Microsoft Foundry project with a deployment that supports the **Responses API with function calling** (see [Run with Microsoft Foundry](#run-with-microsoft-foundry)). From the repository root:
+The samples target .NET 11 and run real inference. For HelloSwarm, you need the .NET 11 SDK, the [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli), and an existing Microsoft Foundry project with a deployment that supports the **Responses API with function calling** (see [Run with Microsoft Foundry](#run-with-microsoft-foundry)). From the repository root:
 
 ```powershell
 az login
@@ -112,7 +112,7 @@ dotnet run --file .\setup.cs
 dotnet run --project .\samples\02-FoundrySwarm\FoundrySwarm.csproj
 ```
 
-`setup.cs` is the single local configuration entry point for every sample. It asks for the Foundry **project endpoint**, `https://<resource>.services.ai.azure.com/api/projects/<project>`, and the deployment name shown in Foundry (not the model name, unless they match). Press Enter to keep a current value. Application settings are stored in the ignored repository-root `appsettings.Local.json`; see [the example](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/appsettings.Local.example.json). This file contains no credentials. `setup.cs` does not connect to Azure. It also offers an optional, Development-only **Observability** switch that lets Swarm Studio export prompts and responses to Aspire; it is disabled for new configurations unless you answer Y (see [Swarm Studio traces](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#capture-prompts-and-responses-development-only)).
+`setup.cs` is the single local configuration entry point for every sample. It asks for the Foundry **project endpoint**, `https://<resource>.services.ai.azure.com/api/projects/<project>`, and the deployment name shown in Foundry (not the model name, unless they match). Press Enter to keep a current value. Application settings are stored in the ignored repository-root `appsettings.Local.json`; see [the example](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/appsettings.Local.example.json). The configuration wizard does not connect to Azure. It also offers an optional, Development-only **Observability** switch that lets Swarm Studio export prompts and responses to Aspire; it is disabled for new configurations unless you answer Y (see [Swarm Studio traces](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#capture-prompts-and-responses-development-only)).
 
 Environment variables take precedence over the local file:
 
@@ -124,7 +124,7 @@ $env:Observability__EnableSensitiveData = 'false'
 
 For one-time migration from the previous shared User Secrets store, run `dotnet run --file .\setup.cs -- --migrate`. It copies only recognized non-secret settings, preserves existing local values, and does not remove the old store. Verify settings and Azure metadata without starting inference using `dotnet run --file .\setup.cs -- --verify`. The verification does not test model inference authorization.
 
-Application configuration is separate from authentication. Samples authenticate with `AzureCliCredential`, which uses the existing Azure CLI sign-in and Microsoft Entra ID. Azure RBAC controls access. Configuration values never contain access tokens or API keys.
+Keep credentials out of `appsettings.Local.json`. The console samples use `AzureCliCredential` only. Studio defaults to the same Azure CLI sign-in but can use a resource API key instead. `--verify` checks the CLI path and project metadata, **not** the optional key.
 
 Pass a quoted article request after `--` to override the default topic. Add `--verbose` to print one line per model call (agent, call number, input and output tokens, duration); it is never part of the objective:
 
@@ -144,7 +144,7 @@ The samples write UTF-8. If redirected output (for example `| Tee-Object`) shows
 
 ## Swarm Studio
 
-[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) visualizes a real Swarm run as it happens. Its four agents run on your Microsoft Foundry deployment with the same project settings as the [console sample](#run-with-microsoft-foundry). The toolbar shows the provider and deployment. Without configuration, Studio still opens so you can explore it and prepare objectives, but **Run** stays disabled and Studio shows the setup commands. Runs start only when you press Run and may incur Azure charges.
+[Swarm Studio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) visualizes a real Swarm run as it happens. Its four agents run on your Microsoft Foundry deployment with the same project settings as the [console sample](#run-with-microsoft-foundry). The toolbar shows the provider and deployment. By default, authentication uses `AzureCliCredential`; an optional Aspire secret can select Foundry API-key authentication instead. Without model configuration, Studio still opens so you can explore it and prepare objectives, but **Run** stays disabled and Studio shows the setup commands. Runs start only when you press Run and may incur Azure charges.
 
 ### Playground
 
@@ -164,13 +164,18 @@ Developer Mode shows the agent graph around a central Blackboard, the live messa
 
 ### Run Swarm Studio
 
-Requirements: the .NET 11 SDK, the [Aspire CLI](https://aspire.dev/get-started/install-cli/), and a trusted development certificate (`dotnet dev-certs https --trust`). From the repository root:
+Requirements: the .NET 11 SDK, the [Aspire CLI](https://aspire.dev/get-started/install-cli/), and a trusted development certificate (`dotnet dev-certs https --trust`). From the repository root, run `dotnet run --file .\setup.cs` for the non-secret project endpoint, deployment name and telemetry setting. Choose how Studio authenticates:
+
+- **Default:** `az login` with permission to use the deployment. Studio uses the project-scoped Responses API.
+- **Optional key:** run `dotnet run --file .\setup.cs -- --studio-key` locally. Type the key at the hidden prompt to set or replace it, or press Enter to keep it. Only the AppHost stores it in development User Secrets as `Parameters:foundryApiKey`. A nonblank key selects resource-level Responses, not project features. A rejected key fails the run without switching credentials. Remove it with `dotnet run --file .\setup.cs -- --remove-studio-key`. See [Studio authentication and endpoint requirements](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#run-with-microsoft-foundry).
+
+Start or restart the AppHost:
 
 ```powershell
 aspire run
 ```
 
-Look for two healthy resources, `swarmstudio` and `writer`. Open the `swarmstudio` endpoint, choose or write an objective, and press **Run**. The distributed Writer is a source sample, not a feature of the published NuGet 0.1.0 packages.
+Look for four healthy application resources: `swarmstudio`, `researcher`, `writer` and `reviewer`. Open `swarmstudio` to explore. Press **Run** only when you want paid inference. The distributed workers are part of the source sample, not the published NuGet 0.1.0 packages.
 
 - Switching tabs, templates or themes keeps the current run and never calls a model. **Stop** cancels the run and keeps what happened; **Reset** clears the run and its telemetry and keeps your prompt.
 - Long document-like messages, such as the article drafts, appear as compact previews with **View**, **Expand**, and **Copy**. The final output and documents open in a dialog with a formatted **Preview** and the original **Markdown**.
@@ -196,9 +201,9 @@ A `SwarmStudioScenario` provides the default objective, agent profiles (display 
 
 ## Current limitations
 
-Agents are registered before a run. Execution is bounded to one process, with no distributed scheduling, durable Blackboard, or run replay. In Swarm Studio, runs are scoped to a browser circuit and there is no pause or step-through.
+Agents are registered before a run. Studio distributes worker turns across local processes, not the scheduler or storage. Web owns the in-memory Blackboard for each run. Runs are scoped to a browser circuit, with no durable storage, replay, pause or step-through.
 
-The samples require Microsoft Foundry and run live inference only when you start them. Because the models decide each step, a run may skip a review cycle, take more turns, or stop at a limit. Remote or distributed agents are not available yet.
+The samples require Microsoft Foundry for inference. Because the models decide each step, a run may skip a review cycle, take more turns, or stop at a limit. The local Studio services are not a container or Hosted Agent deployment.
 
 ## Related Blog Posts
 

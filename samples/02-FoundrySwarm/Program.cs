@@ -30,7 +30,7 @@ var deployment = configuration["Foundry:Deployment"]?.Trim();
 if (string.IsNullOrWhiteSpace(endpointSetting) || string.IsNullOrWhiteSpace(deployment))
 {
     Console.Error.WriteLine("FoundrySwarm requires Foundry:Endpoint and Foundry:Deployment in appsettings.Local.json or environment variables.");
-    Console.Error.WriteLine("Configure them from the repository root with: dotnet run --file .\\setup.cs");
+    Console.Error.WriteLine("Configure them from the repository root with: dotnet .\\setup.cs");
     return 2;
 }
 

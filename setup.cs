@@ -1,5 +1,4 @@
-// Configure shared settings and, separately, the optional Studio secret.
-// Run from the repository root: dotnet run --file .\setup.cs
+// Configure shared settings and the optional Studio secret: dotnet .\setup.cs
 #:package Azure.AI.Projects
 #:package Azure.Identity
 #:package Microsoft.Extensions.Configuration
@@ -30,13 +29,15 @@ var path = Path.Combine(root, FileName);
 var command = args.Length == 0 ? "configure" : args[0];
 if (args.Length > 1 || command is not ("configure" or "--migrate" or "--verify" or "--studio-key" or "--remove-studio-key"))
 {
-    Console.Error.WriteLine("Usage: dotnet run --file .\\setup.cs [--migrate|--verify|--studio-key|--remove-studio-key]");
+    Console.Error.WriteLine("Usage: dotnet .\\setup.cs [--migrate|--verify|--studio-key|--remove-studio-key]");
     return 1;
 }
 
 if (command is "--studio-key" or "--remove-studio-key")
 {
-    return ConfigureStudioKey(remove: command == "--remove-studio-key");
+    var configured = false;
+    var input = command == "--remove-studio-key" ? "REMOVE" : PromptStudioKey(out configured);
+    return input is null ? 1 : SaveStudioKey(input, configured, settingsChanged: false);
 }
 
 if (!TryReadLocalSettings(path, out var settings, out var readError))
@@ -57,44 +58,82 @@ if (command == "--verify")
 
 return Configure(path, settings);
 
-static int ConfigureStudioKey(bool remove)
+static string? PromptStudioKey(out bool configured)
+{
+    configured = false;
+    try
+    {
+        configured = !string.IsNullOrWhiteSpace(ReadSecrets(StudioSecretsId).GetValueOrDefault(StudioKey));
+    }
+    catch (Exception error) when (error is IOException or InvalidOperationException or Win32Exception or UnauthorizedAccessException or JsonException)
+    {
+        Console.Error.WriteLine("Could not read the AppHost User Secrets store. No changes were saved.");
+        return null;
+    }
+
+    Console.WriteLine();
+    Console.WriteLine("Optional for Swarm Studio only. Input is hidden.");
+    Console.WriteLine($"Foundry API Key: {(configured ? "(configured)" : "(not configured)")}");
+    if (configured)
+    {
+        Console.WriteLine("Enter to keep, type a new key to replace, or type REMOVE to use Azure CLI.");
+    }
+    Console.Write(configured ? "API Key: " : "API Key [Enter to use Azure CLI]: ");
+    var input = ReadHiddenLine()?.Trim();
+    if (input is null)
+    {
+        Console.Error.WriteLine("Setup cancelled. No changes were saved.");
+    }
+    return input;
+}
+
+static int SaveStudioKey(string input, bool configured, bool settingsChanged)
 {
     try
     {
-        if (remove)
+        if (input == "REMOVE")
         {
             RunSecrets(null, "remove", StudioKey, "--id", StudioSecretsId);
-            Console.WriteLine("Studio key removed. Without a parameter override, Studio uses Azure CLI.");
+            configured = false;
+            Console.WriteLine("Stored Studio key removed.");
         }
-        else
+        else if (input.Length > 0)
         {
-            Console.Write("New Studio API key (hidden, Enter to keep the current setting): ");
-            var key = ReadHiddenLine()?.Trim();
-            if (key is null)
-            {
-                Console.Error.WriteLine("Input closed. Studio key unchanged.");
-                return 1;
-            }
-
-            if (key.Length == 0)
-            {
-                Console.WriteLine("Studio key unchanged.");
-                return 0;
-            }
-
             // The CLI accepts JSON on stdin. Never put a credential in the process arguments.
-            var input = new JsonObject { [StudioKey] = key };
-            RunSecrets(input.ToJsonString(), "set", "--id", StudioSecretsId);
+            var secret = new JsonObject { [StudioKey] = input };
+            RunSecrets(secret.ToJsonString(), "set", "--id", StudioSecretsId);
+            configured = true;
             Console.WriteLine("Studio key saved in the AppHost's local User Secrets store.");
         }
     }
     catch (Exception error) when (error is IOException or InvalidOperationException or Win32Exception or UnauthorizedAccessException)
     {
+        if (settingsChanged)
+        {
+            Console.Error.WriteLine("Non-secret settings were saved.");
+        }
         Console.Error.WriteLine("Could not update the Studio key. Check dotnet user-secrets and local store permissions.");
         return 1;
     }
 
-    Console.WriteLine("Restart Swarm Studio for the change to take effect.");
+    var changed = settingsChanged || input.Length > 0;
+    Console.WriteLine(changed ? "Configuration saved." : "Configuration unchanged.");
+    var parameter = new ConfigurationBuilder().AddEnvironmentVariables().Build()[StudioKey];
+    if (parameter is not null)
+    {
+        Console.WriteLine("Studio authentication is overridden by the environment (Parameters__foundryApiKey).");
+        configured = !string.IsNullOrWhiteSpace(parameter);
+    }
+    Console.WriteLine($"Swarm Studio Authentication: {(configured ? "API Key" : "AzureCliCredential")}");
+    if (!configured)
+    {
+        Console.WriteLine("Run az login if authentication is required.");
+    }
+    if (changed)
+    {
+        Console.WriteLine("Restart Swarm Studio for configuration changes to take effect.");
+    }
+    Console.WriteLine("No Azure connection or model inference was performed.");
     return 0;
 }
 
@@ -109,10 +148,10 @@ static string? ReadHiddenLine()
     while (true)
     {
         var key = Console.ReadKey(intercept: true);
-        if (key.Key == ConsoleKey.Enter)
+        if (key.Key is ConsoleKey.Enter or ConsoleKey.Escape)
         {
             Console.WriteLine();
-            return input.ToString();
+            return key.Key == ConsoleKey.Enter ? input.ToString() : null;
         }
 
         if (key.Key == ConsoleKey.Backspace && input.Length > 0)
@@ -170,33 +209,33 @@ static bool TryReadLocalSettings(string path, out JsonObject settings, out strin
     }
 }
 
+static Dictionary<string, string> ReadSecrets(string id)
+{
+    var raw = RunSecrets(null, "list", "--json", "--id", id);
+    var start = raw.IndexOf("//BEGIN", StringComparison.Ordinal);
+    var end = raw.LastIndexOf("//END", StringComparison.Ordinal);
+    if (start < 0 || end < start + "//BEGIN".Length)
+    {
+        throw new JsonException();
+    }
+
+    using var document = JsonDocument.Parse(raw[(start + "//BEGIN".Length)..end]);
+    return document.RootElement.EnumerateObject()
+        .Where(property => property.Value.ValueKind == JsonValueKind.String)
+        .ToDictionary(property => property.Name, property => property.Value.GetString() ?? "", StringComparer.Ordinal);
+}
+
 int MigrateLegacySettings(string path, JsonObject settings)
 {
-    string raw;
+    Dictionary<string, string> legacy;
     try
     {
-        raw = RunSecrets(null, "list", "--json", "--id", SecretsId);
+        legacy = ReadSecrets(SecretsId);
     }
     catch (InvalidOperationException)
     {
         Console.Error.WriteLine("Could not read the legacy User Secrets store. No configuration was changed.");
         return 1;
-    }
-
-    Dictionary<string, string> legacy;
-    try
-    {
-        var start = raw.IndexOf("//BEGIN", StringComparison.Ordinal) + "//BEGIN".Length;
-        var end = raw.IndexOf("//END", start, StringComparison.Ordinal);
-        if (start < "//BEGIN".Length || end < 0)
-        {
-            throw new JsonException();
-        }
-
-        using var document = JsonDocument.Parse(raw[start..end]);
-        legacy = document.RootElement.EnumerateObject()
-            .Where(property => property.Value.ValueKind == JsonValueKind.String)
-            .ToDictionary(property => property.Name, property => property.Value.GetString() ?? "", StringComparer.Ordinal);
     }
     catch (JsonException)
     {
@@ -277,6 +316,12 @@ int Configure(string path, JsonObject settings)
         return 1;
     }
 
+    var keyInput = PromptStudioKey(out var configured);
+    if (keyInput is null)
+    {
+        return 1;
+    }
+
     TryGet(settings, SensitiveKey, out var existingSensitive);
     var sensitiveEnabled = bool.TryParse(existingSensitive, out var currentSensitive) && currentSensitive;
     Console.WriteLine();
@@ -331,18 +376,7 @@ int Configure(string path, JsonObject settings)
         return 1;
     }
 
-    Console.WriteLine(changed ? "Configuration saved." : "Configuration unchanged.");
-    Console.WriteLine("Default authentication: az login. For Studio only, set or replace a hidden key with:");
-    Console.WriteLine(@"dotnet run --file .\setup.cs -- --studio-key");
-    Console.WriteLine(@"Remove it with: dotnet run --file .\setup.cs -- --remove-studio-key");
-    Console.WriteLine("Run a sample from the repository root, or start Studio with Aspire.");
-    if (changed)
-    {
-        Console.WriteLine("Restart Swarm Studio for configuration changes to take effect.");
-    }
-
-    Console.WriteLine("No Azure connection or model inference was performed.");
-    return 0;
+    return SaveStudioKey(keyInput, configured, changed);
 }
 
 static string? Prompt(string label, string? existing, Func<string, bool> isValid, string hint)
@@ -387,7 +421,7 @@ int Verify(string path)
     if (string.IsNullOrWhiteSpace(endpointText) || string.IsNullOrWhiteSpace(deploymentName) ||
         !IsProjectEndpoint(endpointText) || !bool.TryParse(sensitive.Length == 0 ? "false" : sensitive, out _))
     {
-        Console.Error.WriteLine("Configuration is missing or invalid. Run dotnet run --file .\\setup.cs to configure it.");
+        Console.Error.WriteLine("Configuration is missing or invalid. Run dotnet .\\setup.cs to configure it.");
         return 1;
     }
 

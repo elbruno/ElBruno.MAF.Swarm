@@ -29,7 +29,7 @@ var endpointSetting = settings["Foundry:Endpoint"];
 var deployment = settings["Foundry:Deployment"]?.Trim();
 if (!IsProjectEndpoint(endpointSetting, out var endpoint) || string.IsNullOrWhiteSpace(deployment))
 {
-    Console.Error.WriteLine("Microsoft Foundry configuration required or invalid. Run dotnet run --file .\\setup.cs, then az login.");
+    Console.Error.WriteLine("Microsoft Foundry configuration required or invalid. Run dotnet .\\setup.cs, then az login.");
     return 2;
 }
 

@@ -3,10 +3,11 @@
 This Blazor sample runs four real Microsoft Agent Framework agents (Coordinator, Researcher, Writer and Reviewer) on your Microsoft Foundry deployment and shows their collaboration as it happens. Aspire runs the Coordinator and authoritative Blackboard in Web, with Researcher, Writer and Reviewer as separate services. It has no simulation mode.
 
 ```powershell
-aspire run --apphost '.\samples\03-SwarmStudio\SwarmStudio.AppHost\SwarmStudio.AppHost.csproj'
+dotnet .\setup.cs
+aspire run
 ```
 
-Run the command from the repository root. Aspire starts **swarmstudio**, **researcher**, **writer** and **reviewer**. When all four are healthy, open **swarmstudio**. See the [root prerequisites](https://github.com/elbruno/ElBruno.MAF.Swarm#run-swarm-studio).
+Run both commands from the repository root. On a new machine, press Enter at the optional key prompt for Azure CLI authentication (`az login` if needed). Aspire starts **swarmstudio**, **researcher**, **writer** and **reviewer**. When all four are healthy, open **swarmstudio**. See the [root prerequisites](https://github.com/elbruno/ElBruno.MAF.Swarm#run-swarm-studio).
 
 | Tab | Use it to |
 | --- | --- |
@@ -24,9 +25,9 @@ Use the sun, moon and monitor buttons in the toolbar to pick **Light**, **Dark**
 
 ## Run with Microsoft Foundry
 
-From the repository root, run `dotnet run --file .\setup.cs`. Enter the **project endpoint** (`https://<resource>.services.ai.azure.com/api/projects/<project>`) and the **deployment name**, not a catalog model ID. The deployment must support Responses and function calling. The ignored root `appsettings.Local.json` holds only these settings and the telemetry option. Environment variables override them.
+`dotnet .\setup.cs` (equivalently `dotnet run --file .\setup.cs`) asks for the **project endpoint** (`https://<resource>.services.ai.azure.com/api/projects/<project>`), **deployment name** (not a catalog model ID), **optional Studio API key** and **sensitive telemetry**, in that order. The deployment must support Responses and function calling. Only the endpoint, deployment and telemetry setting go in the ignored root `appsettings.Local.json`. Environment variables override them. Setup does not contact Azure.
 
-Choose one authentication path:
+Studio selects authentication from the effective key. HelloSwarm and FoundrySwarm remain Azure CLI only.
 
 | Effective Studio secret | Authentication | Responses scope |
 | --- | --- | --- |
@@ -37,9 +38,13 @@ The key path supports the standard public Azure project URL above. The [resource
 
 ### Manage the optional Studio key
 
-- **Set or replace:** in a local terminal run `dotnet run --file .\setup.cs -- --studio-key` and type the value at the hidden prompt. Press Enter without typing to keep the current setting. Ordinary setup also leaves the secret alone.
-- **Remove:** run `dotnet run --file .\setup.cs -- --remove-studio-key`. Clear any separate `Parameters__foundryApiKey` environment override as well to return to CLI authentication.
-- Never put a key in chat, command arguments, the settings file or a recording. Setup sends it to `dotnet user-secrets` over standard input, not the command line. The dedicated AppHost store is for local development, **not encrypted storage** or Azure Key Vault. `--migrate` imports only recognized non-secret legacy settings.
+The wizard shows whether the AppHost has a key, never its value. Type a resource key in the hidden local prompt to set or replace it. Enter or whitespace keeps the current setting. Type `REMOVE` to delete the stored key, or press Escape at the hidden prompt to cancel. The wizard waits for the telemetry answer before saving.
+
+`Parameters__foundryApiKey` in the AppHost environment overrides the saved value. A nonblank override still selects API-key authentication after `REMOVE`. Clear it to return to CLI sign-in. The summary reports the effective mode without displaying either value.
+
+Optional shortcuts: `dotnet run --file .\setup.cs -- --studio-key` opens only the key prompt. `dotnet run --file .\setup.cs -- --remove-studio-key` removes the stored key directly.
+
+Never put a key in chat, command arguments, the settings file or a recording. Setup sends it to `dotnet user-secrets` over standard input, not the command line. The dedicated AppHost store is for local development, **not encrypted storage** or Azure Key Vault. `--migrate` imports only recognized non-secret legacy settings.
 
 Aspire supplies the optional secret parameter `Parameters:foundryApiKey` as `Foundry__ApiKey` only to Web and the three workers, which all perform inference. Workers need no User Secrets stores. This optional behavior is for local run mode; the publish manifest requires the parameter.
 
@@ -122,7 +127,7 @@ If a worker is unavailable, check all four resources and their health in Aspire.
 
 ### Capture prompts and responses (Development only)
 
-To capture content in a local Development session, run `dotnet run --file .\setup.cs` from the repository root and answer **Y** under **Observability** (Enter keeps the current value; N disables it). This stores `Observability:EnableSensitiveData` in `appsettings.Local.json`. Restart Studio for the change to take effect. While capture is active, Studio shows an amber **Sensitive telemetry enabled** indicator in every tab. To try it once without changing the file, set the variable only for one session instead:
+To capture content in a local Development session, run `dotnet .\setup.cs` from the repository root and answer **Y** at the final telemetry prompt (Enter keeps the current value; N disables it). This stores `Observability:EnableSensitiveData` in `appsettings.Local.json`. Restart Studio for the change to take effect. While capture is active, Studio shows an amber **Sensitive telemetry enabled** indicator in every tab. To try it once without changing the file, set the variable only for one session instead:
 
 ```powershell
 $env:Observability__EnableSensitiveData = 'true'

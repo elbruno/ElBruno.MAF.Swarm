@@ -25,7 +25,7 @@ internal static class StudioFoundry
                 {
                     SetupSteps =
                     [
-                        new("Configure your local development environment:", @"dotnet run --file .\setup.cs"),
+                        new("Configure your local development environment:", @"dotnet .\setup.cs"),
                         new("For default authentication only, sign in with Azure CLI:", "az login"),
                         new("Restart Swarm Studio after configuring the application.")
                     ]

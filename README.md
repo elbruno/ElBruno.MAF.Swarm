@@ -62,11 +62,19 @@ The Dashboard includes the core as a dependency, so a Blazor host only needs the
 
 ## Quick start
 
-The samples target .NET 11 and run real inference. For HelloSwarm, you need the .NET 11 SDK, the [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli), and an existing Microsoft Foundry project with a deployment that supports the **Responses API with function calling** (see [Run with Microsoft Foundry](#run-with-microsoft-foundry)). From the repository root:
+For [Swarm Studio](#run-swarm-studio), install the .NET 11 SDK and Aspire CLI, trust the development certificate and run these commands from the repository root:
+
+```powershell
+dotnet .\setup.cs
+aspire run
+```
+
+Enter your Foundry project endpoint and deployment name. At the hidden Studio API key prompt, press Enter on a new machine to use `AzureCliCredential` (`az login` if needed), or enter a resource key. Leave sensitive telemetry off unless you need it. Setup and startup do not call a model. Pressing **Run** uses your Azure resources.
+
+For the **console samples**, use the [Azure CLI](https://learn.microsoft.com/en-us/cli/azure/install-azure-cli) even if Studio has a key. All samples require an existing Microsoft Foundry deployment supporting the **Responses API with function calling**. After setup, run HelloSwarm from the repository root:
 
 ```powershell
 az login
-dotnet run --file .\setup.cs
 dotnet run --project .\samples\01-HelloSwarm\HelloSwarm.csproj
 ```
 
@@ -108,11 +116,13 @@ From the repository root:
 
 ```powershell
 az login
-dotnet run --file .\setup.cs
+dotnet .\setup.cs
 dotnet run --project .\samples\02-FoundrySwarm\FoundrySwarm.csproj
 ```
 
-`setup.cs` is the single local configuration entry point for every sample. It asks for the Foundry **project endpoint**, `https://<resource>.services.ai.azure.com/api/projects/<project>`, and the deployment name shown in Foundry (not the model name, unless they match). Press Enter to keep a current value. Application settings are stored in the ignored repository-root `appsettings.Local.json`; see [the example](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/appsettings.Local.example.json). The configuration wizard does not connect to Azure. It also offers an optional, Development-only **Observability** switch that lets Swarm Studio export prompts and responses to Aspire; it is disabled for new configurations unless you answer Y (see [Swarm Studio traces](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#capture-prompts-and-responses-development-only)).
+`dotnet .\setup.cs` and `dotnet run --file .\setup.cs` open the same local wizard. It asks for the Foundry **project endpoint** (`https://<resource>.services.ai.azure.com/api/projects/<project>`), the **deployment name** shown in Foundry (not the model name, unless they match), the optional **Studio API key**, then **sensitive telemetry**. Press Enter to keep existing values. The wizard does not connect to Azure.
+
+Only the endpoint, deployment and telemetry setting go in the ignored root `appsettings.Local.json` (see [the example](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/appsettings.Local.example.json)). The key goes in the Studio AppHost's development User Secrets, never in that file. [Sensitive telemetry](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#capture-prompts-and-responses-development-only) can export prompts and responses in Development. It defaults to off.
 
 Environment variables take precedence over the local file:
 
@@ -164,16 +174,19 @@ Developer Mode shows the agent graph around a central Blackboard, the live messa
 
 ### Run Swarm Studio
 
-Requirements: the .NET 11 SDK, the [Aspire CLI](https://aspire.dev/get-started/install-cli/), and a trusted development certificate (`dotnet dev-certs https --trust`). From the repository root, run `dotnet run --file .\setup.cs` for the non-secret project endpoint, deployment name and telemetry setting. Choose how Studio authenticates:
-
-- **Default:** `az login` with permission to use the deployment. Studio uses the project-scoped Responses API.
-- **Optional key:** run `dotnet run --file .\setup.cs -- --studio-key` locally. Type the key at the hidden prompt to set or replace it, or press Enter to keep it. Only the AppHost stores it in development User Secrets as `Parameters:foundryApiKey`. A nonblank key selects resource-level Responses, not project features. A rejected key fails the run without switching credentials. Remove it with `dotnet run --file .\setup.cs -- --remove-studio-key`. See [Studio authentication and endpoint requirements](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#run-with-microsoft-foundry).
-
-Start or restart the AppHost:
+Requirements: the .NET 11 SDK, the [Aspire CLI](https://aspire.dev/get-started/install-cli/), and a trusted development certificate (`dotnet dev-certs https --trust`). From the repository root:
 
 ```powershell
+dotnet .\setup.cs
 aspire run
 ```
+
+At the hidden prompt, Enter or whitespace keeps the current key setting. Type a new key to set or replace it, or `REMOVE` to delete the stored key. The environment override `Parameters__foundryApiKey` takes precedence over the AppHost secret `Parameters:foundryApiKey`, even after removal. Setup reports the effective Studio authentication mode, never the key.
+
+- **No effective key** (unset, empty or whitespace): `AzureCliCredential` and project-level Responses. Run `az login` if needed.
+- **Nonblank effective key:** resource-level Responses, not project features. A rejected key fails without a CLI fallback.
+
+`--studio-key` and `--remove-studio-key` remain [optional shortcuts](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#manage-the-optional-studio-key). Never put a key in chat or command arguments. Restart the AppHost after changes.
 
 Look for four healthy application resources: `swarmstudio`, `researcher`, `writer` and `reviewer`. Open `swarmstudio` to explore. Press **Run** only when you want paid inference. The distributed workers are part of the source sample, not the published NuGet 0.1.0 packages.
 

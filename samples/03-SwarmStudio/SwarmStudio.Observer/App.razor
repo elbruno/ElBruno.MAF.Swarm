@@ -10,10 +10,27 @@
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="@Assets["_content/ElBruno.MAF.Swarm.Dashboard/swarm-dashboard.css"]" />
     <style>
-        body { margin: 0; font: 1rem system-ui; }
-        .waiting { padding: 2rem; }
-        .connection { display: flex; flex-wrap: wrap; gap: .5rem; font-size: .85rem; overflow-wrap: anywhere; }
-        .connection button { cursor: pointer; background: transparent; border: 1px solid; border-radius: .3rem; }
+        html[data-sd-theme=dark] { color-scheme: dark; }
+        html[data-sd-theme=system] { color-scheme: light dark; }
+        body { margin: 0; font: 1rem var(--sd-font); background: light-dark(#f5f7fb,#10111a); color: light-dark(#172033,#f8fafc); }
+        .waiting { max-width: 38rem; margin: 10vh auto; padding: 2rem; }
+        .connection { display: flex; align-items: center; flex-wrap: wrap; padding: .55rem 1rem; gap: .6rem;
+            font-size: .85rem; background: light-dark(white,#181a27); border-bottom: 1px solid light-dark(#dde3ed,#32364b); }
+        .connection label { display: flex; align-items: center; min-width: 0; gap: .5rem; font-weight: 600; }
+        .connection :is(select, button) { font: inherit; min-width: 0; max-width: 24rem; background: light-dark(#f1f3f9,#262a3d);
+            color: inherit; border: 1px solid light-dark(#cbd5e1,#475569); border-radius: .5rem; padding: .45rem .55rem; cursor: pointer; }
+        .connection strong { margin-left: auto; color: light-dark(#6d28d9,#a78bfa); }
+        .connection time { font-variant-numeric: tabular-nums; }
+        /* Hide the old view immediately, before the server receives a native select change. */
+        .connection:has(option:checked[data-current=no]) ~ .sd-studio { visibility: hidden; }
+        @@media (min-width: 1101px) {
+            body { display: flex; flex-direction: column; height: 100vh; }
+            body > .sd-studio { flex: 1; min-height: 0; height: auto; }
+        }
+        @@media (max-width: 760px) {
+            .connection label { width: 100%; justify-content: space-between; }
+            .connection select { width: calc(100% - 5.2rem); font-size: .8rem; }
+        }
     </style>
 </head>
 <body>

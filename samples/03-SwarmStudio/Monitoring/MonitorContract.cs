@@ -11,8 +11,11 @@ namespace SwarmStudio.Monitoring;
 
 internal static class MonitorContract
 {
-    public const string Application = "Swarm Studio";
+    public const string DefaultApplication = "Swarm Studio";
+    public const int MaxRuns = 4;
     public const int MaxBytes = 1024 * 1024;
+    public static bool ValidId(string id) => id == DefaultApplication ||
+        id.Length is > 0 and <= 64 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
         DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
@@ -34,6 +37,9 @@ internal static class MonitorContract
 }
 
 internal sealed record RunIdentity(string Application, Guid RunId);
+internal sealed record RunCatalog(int Version, string Application, RunSummary[] Runs, Guid? Unavailable = null);
+internal sealed record RunSummary(Guid RunId, Guid Instance, SwarmStudioPhase Phase, SwarmRunStatus? Status,
+    DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, int AgentCount);
 
 // Deliberately exclude Scenario, Provider, raw errors and the host's SwarmResult.
 internal sealed record Snapshot(SwarmStudioPhase Phase, DateTimeOffset? StartedAt, DateTimeOffset? FinishedAt,

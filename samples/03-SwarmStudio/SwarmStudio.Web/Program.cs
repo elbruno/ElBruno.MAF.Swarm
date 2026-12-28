@@ -15,7 +15,8 @@ builder.Services.AddSwarmDashboard();
 // Read once: instrumentation and the Studio indicator must agree until the app restarts.
 var telemetry = new StudioTelemetry(StudioObservability.EnableSensitiveData(builder.Environment, builder.Configuration));
 builder.Services.AddSingleton(telemetry);
-var feed = new MonitorFeed(builder.Configuration["Monitor:ApprovedObjectiveHash"]);
+var feed = new MonitorFeed(builder.Configuration["Monitor:ApprovedObjectiveHash"],
+    builder.Configuration["Monitor:Application"] ?? MonitorContract.DefaultApplication);
 builder.Services.AddSingleton(services => StudioFoundry.Configure(builder.Configuration, (endpoint, deployment, request) =>
     feed.ObserveAsync(request, StudioTemplates.Agents, observed =>
         StudioFoundry.RunAsync(() => FoundryModel.Create(endpoint, deployment, disableRetries: true,
@@ -30,9 +31,9 @@ if (!app.Environment.IsDevelopment())
 }
 
 TurnBridge.MapBlackboard(app);
-if (builder.Configuration["Monitor:Token"] is { } token)
+if (builder.Configuration["Monitor:Token"] is not null)
 {
-    feed.Map(app, token);
+    feed.Map(app);
 }
 app.UseWhen(context => !context.Request.Path.StartsWithSegments("/monitor"),
     branch => branch.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));

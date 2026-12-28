@@ -7,37 +7,106 @@ using ElBruno.MAF.Swarm.Dashboard;
 
 namespace SwarmStudio.Monitoring;
 
-internal sealed class MonitorFeed(string? approvedObjectiveHash)
+internal sealed class MonitorFeed(string? approvedObjectiveHash, string application = MonitorContract.DefaultApplication)
 {
     private readonly Lock _gate = new();
-    private readonly HashSet<Subscription> _subscribers = [];
-    private SwarmDashboardState? _state;
-    private long _sequence, _core;
-    private bool _content;
-    private int _characters;
+    private readonly List<Projection> _runs = [];
+    private Guid? _unavailable;
+    private int _streams;
+
+    private sealed class Projection(Guid id, bool content)
+    {
+        internal readonly Guid Instance = Guid.NewGuid();
+        internal readonly HashSet<Subscription> Subscribers = [];
+        internal SwarmDashboardState State = new() { RunId = id, Phase = SwarmStudioPhase.Running };
+        internal long Sequence, Core;
+        private int _characters;
+
+        internal RunSummary Summary => new(id, Instance, State.Phase, State.Status, State.StartedAt!.Value,
+            State.IsActive ? null : State.FinishedAt, State.Agents.Length);
+
+        internal string Text(string text) => AllowedText(text) ?? "[withheld]";
+
+        internal string? AllowedText(string text)
+        {
+            if (!content || text.Length > 16000 || text.Contains("://", StringComparison.Ordinal) ||
+                text.Contains("![", StringComparison.Ordinal) || text.Contains("Bearer ", StringComparison.OrdinalIgnoreCase) ||
+                text.Contains("Authorization:", StringComparison.OrdinalIgnoreCase) ||
+                text.Contains("api-key", StringComparison.OrdinalIgnoreCase) || text.Contains(".azure.com", StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+            _characters += text.Length;
+            return text;
+        }
+
+        internal bool Oversized => State.Messages.Count > 256 || State.Tasks.Length > 128 ||
+            State.Activity.Count > 256 || _characters > 96_000;
+    }
+
+    // Called under the same lock as the first event, so a listed projection always has a start time.
+    private Projection? Start(Guid id, string objective, IReadOnlyList<SwarmAgentProfile> profiles)
+    {
+        var content = approvedObjectiveHash is not null && objective.Length <= 16000 &&
+            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(objective))) == approvedObjectiveHash;
+        if (content)
+        {
+            approvedObjectiveHash = null;
+        }
+        _unavailable = id;
+        if (id == Guid.Empty || _runs.Any(p => p.State.RunId == id) || profiles.Count is 0 or > 32 ||
+            profiles.Any(p => p.Name.Length > 64 || p.DisplayName.Length > 128 || p.Role.Length > 256))
+        {
+            return null;
+        }
+        if (_runs.Count == MonitorContract.MaxRuns)
+        {
+            var oldest = _runs.Where(p => !p.State.IsActive).MinBy(p => p.State.FinishedAt);
+            if (oldest is null)
+            {
+                return null;
+            }
+            Evict(oldest);
+        }
+        _unavailable = null;
+        var projection = new Projection(id, content);
+        projection.State = projection.State with
+        {
+            SubmittedObjective = projection.Text(objective),
+            Agents = [.. profiles.Select(p => new SwarmAgentView(p with
+            {
+                AvatarUrl = p.AvatarUrl is SwarmDashboardImages.CoordinatorBee or SwarmDashboardImages.ResearcherBee
+                    or SwarmDashboardImages.WriterBee or SwarmDashboardImages.ReviewerBee ? p.AvatarUrl : null
+            }, SwarmAgentState.Created, 0, 0, 0, null))]
+        };
+        _runs.Insert(0, projection);
+        return projection;
+    }
 
     public async Task<SwarmResult> ObserveAsync(SwarmRunRequest request, IReadOnlyList<SwarmAgentProfile> profiles,
         Func<SwarmRunRequest, Task<SwarmResult>> execute)
     {
         Guid? run = null;
+        Projection? projection = null;
         void Publish(string kind, Update update)
         {
             lock (_gate)
             {
-                if (run is not { } id || _state is not { IsActive: true } state || state.RunId != id)
+                if (run is not { } id || projection is not { State.IsActive: true } p)
                 {
                     return;
                 }
+                var state = p.State;
 
                 if (update.Event is { } e)
                 {
-                    if (e.RunId != run || e.SequenceNumber <= _core)
+                    if (e.RunId != run || e.SequenceNumber <= p.Core)
                     {
                         return;
                     }
-                    if (e.SequenceNumber != ++_core)
+                    if (e.SequenceNumber != ++p.Core)
                     {
-                        Evict();
+                        Reject();
                         return;
                     }
 
@@ -48,7 +117,7 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash)
                         !Known(message.Sender) || !message.Recipients.All(Known)) ||
                         task is not null && (!Known(task.Creator) || task.Owner is not null && !Known(task.Owner)))
                     {
-                        Evict();
+                        Reject();
                         return;
                     }
 
@@ -56,14 +125,14 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash)
                         e.Turn, message is null ? null : message with
                         {
                             Content = message.Type is SwarmMessageType.Error or SwarmMessageType.FinalOutput
-                                ? "[withheld]" : Text(message.Content)
-                        }, task is null ? null : task with { Content = Text(task.Content) }, ToolSucceeded: e.ToolSucceeded));
+                                ? "[withheld]" : p.Text(message.Content)
+                        }, task is null ? null : task with { Content = p.Text(task.Content) }, ToolSucceeded: e.ToolSucceeded));
                 }
                 else if (update.Metrics is { } metrics)
                 {
                     if (state.FindAgent(update.Agent) is null)
                     {
-                        Evict();
+                        Reject();
                         return;
                     }
                     update = update with { Metrics = metrics with { LastError = null } };
@@ -77,18 +146,18 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash)
                     update = update with
                     {
                         End = state.FinishedAt ?? DateTimeOffset.UtcNow,
-                        Output = update.Status == SwarmRunStatus.Completed && update.Output is { } text ? AllowedText(text) : null
+                        Output = update.Status == SwarmRunStatus.Completed && update.Output is { } text ? p.AllowedText(text) : null
                     };
                 }
 
-                _state = update.Apply(kind, state);
-                if (_state.Messages.Count > 256 || _state.Tasks.Length > 128 || _state.Activity.Count > 256 || _characters > 96_000)
+                p.State = update.Apply(kind, state);
+                if (p.Oversized)
                 {
-                    Evict();
+                    Reject();
                     return;
                 }
-                var frame = new Frame(1, MonitorContract.Application, id, ++_sequence, kind, update);
-                foreach (var subscriber in _subscribers)
+                var frame = new Frame(1, application, id, ++p.Sequence, kind, update);
+                foreach (var subscriber in p.Subscribers)
                 {
                     if (!subscriber.Queue.Writer.TryWrite(frame))
                     {
@@ -97,6 +166,12 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash)
                 }
 
                 bool Known(string id) => id == "swarm" || state.FindAgent(id) is not null;
+                void Reject()
+                {
+                    Evict(p);
+                    _unavailable = id;
+                    projection = null;
+                }
             }
         }
 
@@ -108,29 +183,14 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash)
                 {
                     lock (_gate)
                     {
-                        Evict();
                         run = e.RunId;
-                        _sequence = _core = _characters = 0;
-                        _content = approvedObjectiveHash is not null && request.Objective.Length <= 16000 &&
-                            Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(request.Objective))) == approvedObjectiveHash;
-                        if (_content)
+                        if (e.SequenceNumber == 1)
                         {
-                            approvedObjectiveHash = null;
+                            projection = Start(e.RunId, request.Objective, profiles);
                         }
-                        if (profiles.Count is > 0 and <= 32 && profiles.All(p =>
-                            p.Name.Length <= 64 && p.DisplayName.Length <= 128 && p.Role.Length <= 256))
+                        else
                         {
-                            _state = new()
-                            {
-                                RunId = run,
-                                Phase = SwarmStudioPhase.Running,
-                                SubmittedObjective = Text(request.Objective),
-                                Agents = [.. profiles.Select(p => new SwarmAgentView(p with
-                                {
-                                    AvatarUrl = p.AvatarUrl is SwarmDashboardImages.CoordinatorBee or SwarmDashboardImages.ResearcherBee
-                                        or SwarmDashboardImages.WriterBee or SwarmDashboardImages.ReviewerBee ? p.AvatarUrl : null
-                                }, SwarmAgentState.Created, 0, 0, 0, null))]
-                            };
+                            _unavailable = e.RunId;
                         }
                         Publish("event", new(Event: e));
                     }
@@ -163,25 +223,10 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash)
         }
     }
 
-    private string Text(string text) => AllowedText(text) ?? "[withheld]";
-
-    private string? AllowedText(string text)
+    private void Evict(Projection run)
     {
-        if (!_content || text.Length > 16000 || text.Contains("://", StringComparison.Ordinal) ||
-            text.Contains("![", StringComparison.Ordinal) || text.Contains("Bearer ", StringComparison.OrdinalIgnoreCase) ||
-            text.Contains("Authorization:", StringComparison.OrdinalIgnoreCase) ||
-            text.Contains("api-key", StringComparison.OrdinalIgnoreCase) || text.Contains(".azure.com", StringComparison.OrdinalIgnoreCase))
-        {
-            return null;
-        }
-        _characters += text.Length;
-        return text;
-    }
-
-    private void Evict()
-    {
-        _state = null;
-        foreach (var subscriber in _subscribers)
+        _runs.Remove(run);
+        foreach (var subscriber in run.Subscribers)
         {
             subscriber.Disconnect();
         }
@@ -195,24 +240,26 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash)
         internal void Disconnect() => _ = Lifetime.CancelAsync();
     }
 
-    internal Subscription? Subscribe(Guid id, out int status)
+    internal Subscription? Subscribe(Guid id, out int status, Guid? instance = null)
     {
         lock (_gate)
         {
-            if (_state is not { RunId: { } current } state || current != id)
+            var run = _runs.Find(p => p.State.RunId == id);
+            if (run is null || instance.HasValue && run.Instance != instance)
             {
                 status = 404;
                 return null;
             }
-            if (_subscribers.Count >= 8)
+            if (_streams >= 8)
             {
                 status = 429;
                 return null;
             }
 
-            var sub = new Subscription(new(1, MonitorContract.Application, id, _sequence, "snapshot",
-                new(Snapshot: Snapshot.From(state, _core))));
-            _subscribers.Add(sub);
+            var sub = new Subscription(new(1, application, id, run.Sequence, "snapshot",
+                new(Snapshot: Snapshot.From(run.State, run.Core))));
+            run.Subscribers.Add(sub);
+            _streams++;
             status = 200;
             return sub;
         }
@@ -222,33 +269,52 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash)
     {
         lock (_gate)
         {
-            _subscribers.Remove(sub);
+            _runs.Find(p => p.State.RunId == sub.First.RunId)?.Subscribers.Remove(sub);
+            _streams--;
         }
         sub.Lifetime.Dispose();
     }
 
-    public void Map(WebApplication app, string token)
+    public void Map(WebApplication app)
     {
-        if (token.Length < 32)
+        if (!MonitorContract.ValidId(application) || app.Configuration["Monitor:Token"] is not { Length: >= 32 })
         {
-            throw new InvalidOperationException("Monitoring requires a separate local credential.");
+            throw new InvalidOperationException("Configure a monitoring application ID and separate local credential.");
         }
         var group = app.MapGroup("/monitor/runs");
         group.AddEndpointFilter(async (context, next) =>
-            MonitorContract.Authorized(context.HttpContext, "Bearer " + token) ? await next(context) : Results.Unauthorized());
-        group.MapGet("/", () =>
+        {
+            var token = app.Configuration["Monitor:Token"];
+            if (token is not { Length: >= 32 } || !MonitorContract.Authorized(context.HttpContext, "Bearer " + token))
+            {
+                return Results.Unauthorized();
+            }
+            context.HttpContext.Items[this] = token;
+            return await next(context);
+        });
+        group.MapGet("/", (int? catalog, HttpResponse response) =>
         {
             lock (_gate)
             {
-                return _state?.RunId is { } id ? Results.Ok(new RunIdentity(MonitorContract.Application, id)) : Results.NoContent();
+                if (catalog is null)
+                {
+                    return _runs.Count == 0 ? Results.NoContent() : Results.Ok(new RunIdentity(application, _runs[0].Summary.RunId));
+                }
+                if (catalog != 2)
+                {
+                    return Results.BadRequest();
+                }
+                response.Headers["X-Monitor-Application"] = application;
+                return _runs.Count == 0 && _unavailable is null ? Results.NoContent() :
+                    Results.Json(new RunCatalog(2, application, [.. _runs.Select(p => p.Summary)], _unavailable), MonitorContract.Json);
             }
         });
         group.MapGet("/{id:guid}/events", StreamAsync);
     }
 
-    private async Task StreamAsync(Guid id, HttpResponse response, CancellationToken aborted)
+    private async Task StreamAsync(Guid id, Guid? instance, HttpResponse response, IConfiguration configuration, CancellationToken aborted)
     {
-        var sub = Subscribe(id, out var status);
+        var sub = Subscribe(id, out var status, instance);
         response.StatusCode = status;
         if (sub is null)
         {
@@ -260,13 +326,22 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash)
         try
         {
             response.ContentType = "text/event-stream";
+            if (!Authorized())
+            {
+                response.StatusCode = StatusCodes.Status401Unauthorized;
+                return;
+            }
             await WriteAsync(sub.First);
             var pending = sub.Queue.Reader.ReadAsync(token).AsTask();
-            while (true)
+            while (Authorized())
             {
                 try
                 {
                     var frame = await pending.WaitAsync(TimeSpan.FromSeconds(5), token);
+                    if (!Authorized())
+                    {
+                        break;
+                    }
                     await WriteAsync(frame);
                     pending = sub.Queue.Reader.ReadAsync(token).AsTask();
                 }
@@ -295,5 +370,6 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash)
         {
             Release(sub);
         }
+        bool Authorized() => Equals(response.HttpContext.Items[this], configuration["Monitor:Token"]);
     }
 }

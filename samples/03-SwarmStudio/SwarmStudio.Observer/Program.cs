@@ -13,9 +13,23 @@ builder.Services.AddRazorComponents().AddInteractiveServerComponents(options =>
     options.DisconnectedCircuitRetentionPeriod = TimeSpan.Zero);
 builder.Services.AddSwarmDashboard();
 var settings = builder.Configuration.GetSection("Monitor");
-builder.Services.AddSingleton(_ => MonitorReader.Connect(new Uri(settings["Origin"]!), settings["Token"]!));
 var viewer = settings["ViewerPassword"];
-var expected = viewer?.Trim().Length >= 16 && viewer != settings["Token"]
+var applications = settings.GetSection("Applications").GetChildren().ToArray();
+var origins = new HashSet<Uri>();
+var credentials = new HashSet<string>();
+foreach (var entry in applications.Length == 0 ? [settings] : applications)
+{
+    var id = entry == settings ? MonitorContract.DefaultApplication : entry.Key;
+    var name = entry["DisplayName"] ?? id;
+    if (!MonitorContract.ValidId(id) || string.IsNullOrWhiteSpace(name) || name.Length > 80 || name.Contains("://", StringComparison.Ordinal) ||
+        !Uri.TryCreate(entry["Origin"], UriKind.Absolute, out var origin) || !origins.Add(origin) ||
+        entry["Token"] is not { } token || !credentials.Add(token) || token == viewer)
+    {
+        throw new InvalidOperationException("Each observer application needs an ID, label, unique HTTPS origin and independent read credential.");
+    }
+    builder.Services.AddSingleton(_ => new MonitorApplication(id, name, MonitorReader.Connect(origin, token)));
+}
+var expected = viewer?.Trim().Length >= 16
     ? "Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("viewer:" + viewer)) : null;
 
 var app = builder.Build();

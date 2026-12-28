@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Multi-Swarm Studio: the sample observer can select configured applications and active or recent runs. Each producer retains up to four in-memory projections. Independent credentials, pinned HTTPS origins and per-viewer selection isolate streams. The versioned catalog reuses the V1 event stream. No remote execution controls, new packages or library API changes in this extension.
 - The Studio sample adds an independent, read-only observer with a separate viewer password, authenticated loopback HTTPS/SSE, structural data by default and snapshot recovery. No Core changes or new packages. The Dashboard accepts `ObservedState` and optional `ObserverStatus` instead of a runnable `Scenario`. `SwarmDashboardState.Scenario` is nullable for observed projections, and `WithModelMetrics` is public. Embedded hosts can keep passing their existing scenario.
 - Dashboard: large teams can scroll the roster and timeline. Developer uses a selectable list when the graph would be too small. Cards and nodes support keyboard selection. Long names remain available in the Inspector, broken avatars use the bundled bee, and mixed-case IDs, unknown agents and unknown task owners are shown consistently.
 

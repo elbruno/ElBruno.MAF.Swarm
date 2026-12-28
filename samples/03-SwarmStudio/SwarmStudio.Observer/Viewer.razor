@@ -3,76 +3,171 @@
 @using Microsoft.AspNetCore.Components.Web
 @using SwarmStudio.Monitoring
 @implements IAsyncDisposable
-@inject HttpClient Client
+@inject IEnumerable<MonitorApplication> Applications
+
+<nav class="connection" aria-label="Observation" data-sequence="@_view.Sequence">
+    <label>Application
+        <select value="@_application.Id" @onchange="SelectApplication">
+            @foreach (var app in Applications)
+            {
+                <option value="@app.Id" data-current="@(app == _application ? "yes" : "no")">@app.DisplayName</option>
+            }
+        </select>
+    </label>
+    <label>Run
+        <select @key="_runs" value="@_selected?.Instance" @onchange="SelectRun" disabled="@(_runs.Length == 0)">
+            @if (!_runs.Any(r => r.Instance == _selected?.Instance))
+            {
+                <option value="@_selected?.Instance">@(_selected is null ? "No selection" : "Run unavailable")</option>
+            }
+            @foreach (var run in _runs)
+            {
+                <option value="@run.Instance" data-current="@(run.Instance == _selected?.Instance ? "yes" : "no")">@Label(run)</option>
+            }
+        </select>
+    </label>
+    <button type="button" @onclick="Refresh">Refresh</button>
+    @if (_view.State is not null)
+    {
+        <button type="button" @onclick="Toggle">@(_detached ? "Reconnect" : "Disconnect")</button>
+    }
+    <strong role="status">@_view.Connection</strong>
+    <span>Read only</span>
+    @if (_view.ObservedAt is { } observed)
+    {
+        <time>Observed @observed.ToString("HH:mm:ss 'UTC'")</time>
+    }
+    @if (_unavailable is { } id)
+    {
+        <span>Observation unavailable for @ShortId(id)</span>
+    }
+</nav>
 
 @if (_view.State is { } state)
 {
-    <SwarmStudioDashboard ObservedState="state" Title="Swarm Studio Observer" DefaultTheme="SwarmDashboardTheme.Light">
-        <ObserverStatus>
-            <div class="connection" data-sequence="@_view.Sequence">
-                <strong role="status">@_view.Connection</strong>
-                <span>@MonitorContract.Application | Read only | Run @_view.RunId</span>
-                <time>Observed @_view.ObservedAt?.ToString("HH:mm:ss 'UTC'")</time>
-                <button type="button" disabled="@_changing" @onclick="ToggleAsync">@(_detached ? "Reconnect" : "Disconnect")</button>
-            </div>
-        </ObserverStatus>
-    </SwarmStudioDashboard>
+    <SwarmStudioDashboard @key="_reader" ObservedState="state" Title="Swarm Studio Observer" DefaultTheme="SwarmDashboardTheme.Light" />
 }
 else
 {
     <main class="waiting">
-        <h1>@MonitorContract.Application Observer</h1>
-        <p role="status">@_view.Connection</p>
-        <p>Read only. Start an execution in the producer. Reload to attach to its latest run.</p>
+        <h1>Swarm Studio Observer</h1>
+        <p>Choose an application and a run. Refresh to see new executions. Only the producer can start or stop a run.</p>
     </main>
 }
 
 @code {
-    private readonly MonitorReader _reader = new();
+    private MonitorApplication _application = default!;
+    private MonitorReader _reader = default!;
+    private RunSummary[] _runs = [];
+    private RunSummary? _selected;
+    private Guid? _unavailable;
     private Observation _view = new("Connecting");
-    private CancellationTokenSource _stop = new();
+    private CancellationTokenSource? _stop;
     private Task _watch = Task.CompletedTask;
     private bool _detached;
-    private bool _changing;
 
-    protected override void OnInitialized() => _watch = WatchAsync(_stop.Token);
+    protected override void OnInitialized() => Switch(Applications.First(), null);
 
-    private async Task WatchAsync(CancellationToken token)
+    private static string ShortId(Guid id) => id.ToString("N")[..8];
+
+    private string Label(RunSummary run)
+    {
+        var current = _selected?.Instance == run.Instance ? _view.State : null;
+        var status = (current?.Status ?? run.Status)?.ToString() ?? (current?.Phase ?? run.Phase).ToString();
+        return $"{ShortId(run.RunId)} | {status} | {run.AgentCount} agents | {run.StartedAt.UtcDateTime:MM-dd HH:mm:ss} UTC";
+    }
+
+    private void SelectApplication(ChangeEventArgs args)
+    {
+        if (Applications.FirstOrDefault(a => a.Id == args.Value?.ToString()) is { } app)
+        {
+            Switch(app, null);
+        }
+    }
+
+    private void SelectRun(ChangeEventArgs args)
+    {
+        if (Guid.TryParse(args.Value?.ToString(), out var id) && _runs.FirstOrDefault(r => r.Instance == id) is { } run)
+        {
+            Switch(_application, run);
+        }
+    }
+
+    private void Refresh() => Switch(_application, _selected);
+
+    private void Switch(MonitorApplication app, RunSummary? run)
+    {
+        Stop();
+        if (_application != app)
+        {
+            _runs = [];
+            _unavailable = null;
+        }
+        _application = app;
+        _selected = run;
+        _reader = new(app.Id, run);
+        _detached = false;
+        _view = new("Connecting");
+        Start();
+    }
+
+    private void Toggle()
+    {
+        Stop();
+        _detached = !_detached;
+        _view = _view with { Connection = _detached ? "Disconnected, stale" : "Reconnecting" };
+        if (!_detached)
+        {
+            Start();
+        }
+    }
+
+    private void Stop()
+    {
+        var previous = _stop;
+        _stop = null;
+        previous?.Cancel();
+    }
+
+    private void Start()
+    {
+        _stop = new();
+        _watch = WatchAsync(_watch, _stop, _application, _reader);
+    }
+
+    private async Task WatchAsync(Task previous, CancellationTokenSource generation, MonitorApplication app, MonitorReader reader)
     {
         try
         {
-            await _reader.WatchAsync(Client, view => InvokeAsync(() =>
+            await previous;
+            generation.Token.ThrowIfCancellationRequested();
+            await reader.WatchAsync(app.Client, view => InvokeAsync(() =>
             {
+                if (_stop != generation)
+                {
+                    return;
+                }
                 _view = view;
+                _runs = reader.Catalog?.Runs ?? [];
+                _selected = reader.Selected;
+                _unavailable = reader.Catalog?.Unavailable;
                 StateHasChanged();
-            }), token);
+            }), generation.Token);
         }
-        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-    }
-
-    private async Task ToggleAsync()
-    {
-        if (!_detached)
+        catch (OperationCanceledException) when (generation.IsCancellationRequested) { }
+        finally
         {
-            _changing = true;
-            await _stop.CancelAsync();
-            await _watch;
-            _view = _view with { Connection = "Disconnected, stale" };
-            _detached = true;
-            _changing = false;
-            return;
+            if (_stop == generation)
+            {
+                _stop = null;
+            }
+            generation.Dispose();
         }
-        _stop.Dispose();
-        _stop = new();
-        _detached = false;
-        _view = _view with { Connection = "Reconnecting" };
-        _watch = WatchAsync(_stop.Token);
     }
 
     public async ValueTask DisposeAsync()
     {
-        await _stop.CancelAsync();
+        Stop();
         await _watch;
-        _stop.Dispose();
     }
 }

@@ -9,20 +9,35 @@ namespace SwarmStudio.Monitoring;
 internal sealed record Observation(string Connection, Guid? RunId = null, SwarmDashboardState? State = null,
     long Sequence = 0, DateTimeOffset? ObservedAt = null);
 
-internal sealed class MonitorReader
+internal sealed record MonitorApplication(string Id, string DisplayName, HttpClient Client) : IDisposable
+{
+    public void Dispose() => Client.Dispose();
+}
+
+internal sealed class MonitorReader(string application = MonitorContract.DefaultApplication, RunSummary? selection = null)
 {
     private int _generation;
     private bool _snapshot;
     public Observation Current { get; private set; } = new("Connecting");
+    public RunCatalog? Catalog { get; private set; }
+    public RunSummary? Selected { get; private set; } = selection;
 
     public static HttpClient Connect(Uri origin, string token)
     {
-        if (!origin.IsLoopback || origin.Scheme != "https" || origin.PathAndQuery != "/" ||
-            origin.Fragment.Length != 0 || origin.UserInfo.Length != 0 || token.Length < 32)
+        if (origin.Host is not ("localhost" or "127.0.0.1" or "[::1]") || origin.Scheme != "https" ||
+            origin.PathAndQuery != "/" || origin.Fragment.Length != 0 || origin.UserInfo.Length != 0 ||
+            token.Length < 32 || token.Any(char.IsWhiteSpace))
         {
             throw new InvalidOperationException("Configure a trusted local HTTPS monitor and a read credential.");
         }
-        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
+        // An abandoned SSE response never drains. Close it immediately to release the producer's slot.
+        var client = new HttpClient(new SocketsHttpHandler
+        {
+            AllowAutoRedirect = false,
+            UseCookies = false,
+            UseProxy = false,
+            MaxResponseDrainSize = 0
+        })
         {
             BaseAddress = origin,
             Timeout = TimeSpan.FromSeconds(10),
@@ -49,7 +64,7 @@ internal sealed class MonitorReader
         {
             return false;
         }
-        if (frame.Version != 1 || frame.Application != MonitorContract.Application ||
+        if (frame.Version != 1 || frame.Application != application ||
             frame.RunId != Current.RunId || frame.Payload is null)
         {
             throw new InvalidDataException("Unexpected monitoring identity or version.");
@@ -88,27 +103,44 @@ internal sealed class MonitorReader
         {
             try
             {
-                if (Current.RunId is null)
+                if (Catalog is null)
                 {
-                    using var runs = await client.GetAsync("monitor/runs", token);
+                    using var runs = await client.GetAsync("monitor/runs?catalog=2", token);
                     runs.EnsureSuccessStatusCode();
-                    if (runs.StatusCode == HttpStatusCode.NoContent)
+                    var catalog = runs.StatusCode == HttpStatusCode.NoContent
+                        ? new RunCatalog(2, runs.Headers.TryGetValues("X-Monitor-Application", out var ids) ? string.Join(",", ids) : "", [])
+                        : await runs.Content.ReadFromJsonAsync<RunCatalog>(MonitorContract.Json, token);
+                    if (catalog is not { Version: 2, Runs.Length: <= MonitorContract.MaxRuns } ||
+                        catalog.Application != application ||
+                        catalog.Runs.Any(r => r is null || r.RunId == Guid.Empty || r.Instance == Guid.Empty ||
+                            r.AgentCount is < 1 or > 32) ||
+                        catalog.Runs.DistinctBy(r => r.RunId).Count() != catalog.Runs.Length ||
+                        catalog.Runs.DistinctBy(r => r.Instance).Count() != catalog.Runs.Length)
+                    {
+                        await display(new("Invalid application catalog"));
+                        return;
+                    }
+                    if (catalog.Runs.Length == 0 && Selected is null && catalog.Unavailable is null)
                     {
                         await display(new("Connected, waiting for a run"));
                         await Task.Delay(1000, token);
                         continue;
                     }
-                    var identity = await runs.Content.ReadFromJsonAsync<RunIdentity>(token);
-                    if (identity?.Application != MonitorContract.Application || identity.RunId == Guid.Empty)
+                    Catalog = catalog;
+                    Selected ??= catalog.Runs.FirstOrDefault();
+                    if (Selected is null || !catalog.Runs.Any(r => r.RunId == Selected.RunId && r.Instance == Selected.Instance))
                     {
-                        throw new InvalidDataException("Unexpected monitoring application.");
+                        await display(new("Run unavailable", Selected?.RunId));
+                        return;
                     }
-                    Current = Current with { RunId = identity.RunId };
+                    Current = Current with { RunId = Selected.RunId };
+                    await display(Current);
                 }
 
                 var run = Current.RunId ?? throw new InvalidDataException("Missing run.");
                 var generation = Begin(run);
-                using var response = await client.GetAsync($"monitor/runs/{run}/events", HttpCompletionOption.ResponseHeadersRead, token);
+                using var response = await client.GetAsync($"monitor/runs/{run}/events?instance={Selected!.Instance}",
+                    HttpCompletionOption.ResponseHeadersRead, token);
                 response.EnsureSuccessStatusCode();
                 if (response.Content.Headers.ContentType?.MediaType != "text/event-stream")
                 {
@@ -138,7 +170,14 @@ internal sealed class MonitorReader
             }
             catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.NotFound)
             {
-                await display(new(e.StatusCode == HttpStatusCode.NotFound ? "Run unavailable" : "Access denied", Current.RunId));
+                var missing = e.StatusCode == HttpStatusCode.NotFound && Selected is not null && Catalog is not null;
+                if (!missing)
+                {
+                    Catalog = null;
+                }
+                Current = new(missing ? "Run unavailable" :
+                    e.StatusCode == HttpStatusCode.NotFound ? "Producer unavailable" : "Unauthorized", Selected?.RunId);
+                await display(Current);
                 return;
             }
             catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or JsonException ||

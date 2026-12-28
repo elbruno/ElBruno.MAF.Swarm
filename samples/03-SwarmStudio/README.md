@@ -65,13 +65,42 @@ try { aspire run } finally { Remove-Item Env:\Parameters__observerPassword }
 
 Open **observer** over HTTPS in Aspire. Sign in as `viewer` using that password, **never** a model key. This local Basic authentication challenge protects the page and interactive circuit. The browser may remember the login for the session. Use a private window and close it afterwards. Without this optional Aspire secret the app can be healthy but the viewer stays locked.
 
-Open **swarmstudio** separately. Only its embedded Dashboard has Run, Stop, Reset, provider settings and editable templates. The observer waits for a run or attaches to the latest one. Its Playground, Presentation and Developer views reuse the same Dashboard. Disconnect stops only observation. Reconnect takes a new snapshot of the same run. After eviction, reload to attach to the latest run.
+Open **swarmstudio** separately. Only its embedded Dashboard has Run, Stop, Reset, provider settings and editable templates. Each application owns its agents, model clients, credentials, scheduler, authoritative per-run Blackboard and execution lifetime. The observer reuses Playground, Presentation and Developer without running agents. It needs no Foundry settings, Azure CLI login or worker permissions.
 
-The observer server needs no Foundry settings, key, Azure CLI login or worker permissions. Aspire supplies a pinned producer origin and generates a separate random read credential per launch. Only Web and the observer get it. Authenticated loopback HTTPS GETs to `/monitor/runs` and `/monitor/runs/{id}/events` return the latest identity and a Server-Sent Events stream. A snapshot at the current projection sequence precedes incremental events, cumulative metric replacements and the host's final decision. Duplicates are ignored. A gap or lost connection marks the view stale until a fresh snapshot arrives.
+Choose **Application**, then **Run**. The observer waits for the first execution or initially selects the newest retained run. Run labels show a short ID, status, agent count and UTC start time. Use **Refresh** for new runs. A selection stays pinned even when a newer run appears. An evicted run stays unavailable until you choose another. **Disconnect** and **Reconnect** only affect this viewer. Switching clears the previous view, including selected agents and messages. Each browser circuit follows one stream.
+
+### Observe multiple applications
+
+Aspire configures `studio` with Web's HTTPS origin and a fresh read credential shared only by Web and the observer. To connect other applications, run a separate instance of this same observer executable against compatible producers. This is **sample-local code**, not a monitoring API installed by either NuGet package.
+
+1. In each producer, use [Web's integration](SwarmStudio.Web/Program.cs) as the pattern: link [the contract](Monitoring/MonitorContract.cs), create one [MonitorFeed](SwarmStudio.Web/MonitorFeed.cs) for the application, call `Map` and wrap each real execution with `ObserveAsync` and its roster. Set `Monitor__Application` to a stable ID such as `articles` or `support`. Set `Monitor__Token` in that producer's server-side secret configuration to a unique random 256-bit read credential (64 hex characters). Use trusted loopback HTTPS.
+2. In a **fresh PowerShell 7 terminal** at the repository root, configure the observer only. Replace the example ports with those producers' ports. Enter the two corresponding monitoring credentials and a separate strong viewer password at the masked prompts. Never use model keys or worker capabilities. Do not pass these variables to other processes.
+
+```powershell
+pwsh -NoProfile -Command {
+    $env:Monitor__Applications__articles__DisplayName = 'Technical Articles'
+    $env:Monitor__Applications__articles__Origin = 'https://localhost:7101'
+    $env:Monitor__Applications__articles__Token = Read-Host 'Articles read credential' -MaskInput
+    $env:Monitor__Applications__support__DisplayName = 'Customer Support'
+    $env:Monitor__Applications__support__Origin = 'https://localhost:7102'
+    $env:Monitor__Applications__support__Token = Read-Host 'Support read credential' -MaskInput
+    $env:Monitor__ViewerPassword = Read-Host 'Viewer password (16+ characters)' -MaskInput
+    $env:ASPNETCORE_ENVIRONMENT = 'Development'
+    dotnet run --project .\samples\03-SwarmStudio\SwarmStudio.Observer --no-launch-profile -- --urls https://localhost:7103
+}
+```
+
+Open `https://localhost:7103` as `viewer`. The server, not the browser, pins each credential to its configured origin. No redirects, discovery or arbitrary URLs. All authorized local viewers see the same application list and can access all retained runs. This is for trusted single-machine development, not public ingress or per-user tenant isolation. Restart after changing environment settings. If a reloadable producer setting revokes access, streams recheck before sending updates and on the five-second heartbeat cycle. A 401 or 403 clears the view and stops retries. Other applications remain selectable.
+
+### Observation limits
+
+The observer requests `GET /monitor/runs?catalog=2` for authorized summaries (application, run and projection IDs, lifecycle, timestamps and agent counts). An empty producer returns 204. The unversioned GET still returns just the latest identity for older readers. Update both sides for selection: the new reader rejects an unversioned identity as a catalog. For a single standalone producer, the previous `Monitor__Origin` and `Monitor__Token` configuration still works with the default `Swarm Studio` ID.
+
+`GET /monitor/runs/{id}/events?instance={instance}` pins the retained projection even if a restarted producer reuses an ID. The V1 Server-Sent Events stream begins with a snapshot followed by ordered events, cumulative metric replacements and the host's final decision. Duplicates are ignored. A gap or dropped connection marks the view stale until a fresh snapshot arrives. No replay or persistence.
 
 By default, only structural data such as agent profiles, states, message routes, task owners and usage is shared. Text is withheld. For a reviewed **synthetic** test only, a process-local `Monitor__ApprovedObjectiveHash` (uppercase SHA-256 of the exact UTF-8 objective) opts in the first matching run per producer lifetime to share objective, board text, task titles and accepted output. Remove this override before restarting. Text filtering is not a general secret detector. Never opt in confidential workloads.
 
-One latest run in memory, up to 32 agents, 256 messages, 128 tasks, 256 activity spans and 96,000 exported text characters (16,000 per field). Oversized runs become unavailable. Frames are limited to 1 MiB. Up to eight streams queue 64 updates each and renew after six minutes. A slow viewer disconnects rather than blocking the Swarm. There is no replay after restart, multi-user access policy or production identity system. Keep all apps and Aspire private on a trusted machine.
+Each producer retains up to **four** run projections in memory, evicting the oldest terminal run first. If all four are active, a new execution continues without monitoring. Refresh to see the latest unavailable ID. Each run allows up to 32 agents, 256 messages, 128 tasks, 256 activity spans and 96,000 exported text characters (16,000 per field). Oversized runs become unavailable. Frames are limited to 1 MiB. Across the producer, up to eight streams queue 64 updates each and renew after six minutes. A slow viewer disconnects rather than blocking the Swarm.
 
 ## One Blackboard, four services
 

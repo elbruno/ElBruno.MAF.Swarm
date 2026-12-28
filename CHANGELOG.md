@@ -4,7 +4,7 @@
 
 - Swarm Studio: local opt-in Linux Docker hosting for Writer. Process mode is still the default; the other Studio services and both NuGet libraries are unchanged.
 
-## 0.2.0 (candidate, not published)
+## [0.2.0](https://github.com/elbruno/ElBruno.MAF.Swarm/releases/tag/v0.2.0) (2026-12-28)
 
 - Core: run and turn activities correlate execution with host traces without adding a model provider dependency.
 - The packages still target .NET 10 and .NET 11. Distributed workers, the monitoring feed, and the independent observer remain Studio sample code.

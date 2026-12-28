@@ -8,7 +8,7 @@
 
 **Website:** [ElBruno.MAF.Swarm](https://elbruno.github.io/ElBruno.MAF.Swarm/) · [Interactive Blackboard demo](https://elbruno.github.io/ElBruno.MAF.Swarm/#simulation) · [Architecture](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/docs/architecture.md) · [Core NuGet](https://www.nuget.org/packages/ElBruno.MAF.Swarm) · [Dashboard NuGet](https://www.nuget.org/packages/ElBruno.MAF.Swarm.Dashboard)
 
-Build a team of AI agents in C# with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). Agents share a Blackboard where they can claim work, ask each other questions and review drafts. [Version 0.1.0](https://github.com/elbruno/ElBruno.MAF.Swarm/releases/tag/v0.1.0) is available on NuGet.
+Build a team of AI agents in C# with [Microsoft Agent Framework](https://learn.microsoft.com/en-us/agent-framework/). Agents share a Blackboard where they can claim work, ask each other questions and review drafts. [Version 0.2.0](https://github.com/elbruno/ElBruno.MAF.Swarm/releases/tag/v0.2.0) is available on NuGet.
 
 ![Swarm Studio Presentation Mode: four bee agents (Coordinator, Researcher, Writer and Reviewer) exchange messages on a shared Live Blackboard while they research, write and review a .NET article.](https://raw.githubusercontent.com/elbruno/ElBruno.MAF.Swarm/main/docs/images/swarm-studio.gif)
 
@@ -28,9 +28,7 @@ A **Swarm** is a group of agents working toward a shared goal, inspired by [Goog
 - **Atomic task ownership.** When several agents try to claim the same task, only one succeeds, and only the owner can complete it.
 - **Provider-independent.** The core does not depend on Azure, Aspire, Blazor, or any particular model provider. Agents can use any tool-capable `IChatClient` through Agent Framework's `ChatClientAgent`.
 
-Core schedules registered agents in one process with per-agent sessions and ordered events. The current Studio **source sample** can delegate turns across processes. Installing the 0.1.0 packages gives you the runtime and reusable Blazor components, not distributed hosting, remote monitoring or the new execution metadata.
-
-The source tree builds the unpublished 0.2.0 candidate. It adds Core tracing and the Dashboard features listed in the [changelog](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/CHANGELOG.md#020-candidate-not-published), not the Studio sample's hosting or monitoring services. The NuGet installation examples below still target the published version.
+Core schedules registered agents in one process with per-agent sessions and ordered events. The 0.2.0 packages add Core tracing and reusable Dashboard features listed in the [changelog](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/CHANGELOG.md#020-2026-12-28). Distributed hosting and the independent observer remain part of the Studio **source sample**, not installed services.
 
 ```mermaid
 flowchart LR
@@ -53,11 +51,11 @@ All samples use an existing Microsoft Foundry deployment and use `AzureCliCreden
 
 ## Installation
 
-Install [the core](https://www.nuget.org/packages/ElBruno.MAF.Swarm/0.1.0) or [the Blazor Dashboard](https://www.nuget.org/packages/ElBruno.MAF.Swarm.Dashboard/0.1.0) in your project. Both packages target .NET 10 and .NET 11:
+Install [the core](https://www.nuget.org/packages/ElBruno.MAF.Swarm/0.2.0) or [the Blazor Dashboard](https://www.nuget.org/packages/ElBruno.MAF.Swarm.Dashboard/0.2.0) in your project. Both packages target .NET 10 and .NET 11:
 
 ```shell
-dotnet add package ElBruno.MAF.Swarm --version 0.1.0
-dotnet add package ElBruno.MAF.Swarm.Dashboard --version 0.1.0
+dotnet add package ElBruno.MAF.Swarm --version 0.2.0
+dotnet add package ElBruno.MAF.Swarm.Dashboard --version 0.2.0
 ```
 
 The Dashboard includes the core as a dependency, so a Blazor host only needs the second command. See the [Dashboard package README](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/src/ElBruno.MAF.Swarm.Dashboard/README.md) for registration and static assets.

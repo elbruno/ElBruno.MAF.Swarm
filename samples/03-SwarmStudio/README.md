@@ -137,6 +137,20 @@ finally {
 
 Stop with Ctrl+C, or use `aspire stop` from another terminal before removing the temporary certificate. Do not mount an Azure CLI cache. For real inference, the workers need the same runtime model configuration as their process-mode counterparts; certificate and model credentials are runtime inputs and never build arguments. `WorkerCertificateDirectory` and `Parameters__workerCertificatePassword` are separate from the legacy Writer-only settings.
 
+## Experimental Hosted Writer contract
+
+This opt-in profile validates the local Writer contract for a future [Microsoft Foundry Hosted Agent](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-contract). It does not change how Studio or Aspire starts its workers and is **not a deployment configuration**. Do not expose the listener or callback publicly.
+
+| Setting | Purpose |
+| --- | --- |
+| `SwarmStudio__HostedWriter=true` | Enables the profile only in Writer. The profile rejects simultaneous Aspire worker/container configuration. |
+| `SwarmStudio__HostedBlackboard` | Fixed HTTPS MCP URL on `127.0.0.1` or `localhost`, with path `/mcp` and a trusted certificate. No redirects or caller-supplied destination. |
+| `SwarmStudio__HostedModelEndpoint`, `SwarmStudio__HostedModelDeployment` | Explicit project endpoint and deployment for the Hosted model client. Without an injected test model, the profile requires the [platform token service](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/hosted-agent-token-service) and uses only `ManagedIdentityCredential`. Local CLI and API-key settings are not fallbacks. |
+
+The profile listens on `127.0.0.1:8088` over HTTP/1.1. `GET /readiness` does not invoke a model or touch the Blackboard. `POST /responses` accepts one `x-client-swarm-capability` value and uses it only to authorize Writer's turn-scoped MCP callback. The worker removes the caller authorization, capability, platform identity and other `x-client-*` headers before handing the request to the pinned Responses adapter. Existing local workers use trusted HTTPS and `X-Swarm-Capability` instead.
+
+The local contract was validated with deterministic models, foreground JSON and SSE, and a two-minute production request deadline. It uses the existing `Microsoft.Agents.AI.Foundry.Hosting.Responses` `1.29.0-preview.261207.1` and `Azure.AI.AgentServer.Responses` `1.0.0-beta.9` adapters, not a new protocol implementation. Web still owns the Blackboard, task ownership and Coordinator-only final acceptance. The separate Hosted caller is not selected by Studio; network placement, gateway header handling, model identity and cloud session behavior still require deployment-specific validation. The loopback worker does not reuse conversation state across turns. No changes to the published 0.2.0 packages are required.
+
 ## Independent observer
 
 To watch the same execution in a separate process, use a trusted local machine, a trusted HTTPS development certificate and a strong, unique viewer password. After the usual setup, launch from the repository root with PowerShell 7:

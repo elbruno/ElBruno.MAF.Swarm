@@ -1,6 +1,7 @@
 using System.ClientModel;
 using System.ClientModel.Primitives;
 using Azure.AI.Projects;
+using Azure.Core;
 using Azure.Identity;
 using Microsoft.Extensions.AI;
 using OpenAI;
@@ -16,16 +17,19 @@ internal static class FoundryModel
         endpoint.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries) is [.., var api, var projects, _] &&
         api.Equals("api", StringComparison.OrdinalIgnoreCase) && projects.Equals("projects", StringComparison.OrdinalIgnoreCase);
 
+    internal static bool IsStandardProjectEndpoint(Uri endpoint) =>
+        endpoint.IsAbsoluteUri && IsProjectEndpoint(endpoint.AbsoluteUri, out _) && endpoint.IsDefaultPort &&
+        endpoint.Host.EndsWith(".services.ai.azure.com", StringComparison.OrdinalIgnoreCase) &&
+        endpoint.UserInfo.Length == 0 && endpoint.Query.Length == 0 && endpoint.Fragment.Length == 0 &&
+        endpoint.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Length == 3;
+
     public static IChatClient Create(Uri endpoint, string deployment, bool disableRetries = false, string? apiKey = null,
         PipelineTransport? apiKeyTransport = null)
     {
         if (!string.IsNullOrWhiteSpace(apiKey))
         {
             // API-key authentication uses the resource endpoint; the project route is for Entra authentication.
-            if (!IsProjectEndpoint(endpoint.AbsoluteUri, out _) || !endpoint.IsDefaultPort ||
-                !endpoint.Host.EndsWith(".services.ai.azure.com", StringComparison.OrdinalIgnoreCase) ||
-                endpoint.UserInfo.Length != 0 || endpoint.Query.Length != 0 || endpoint.Fragment.Length != 0 ||
-                endpoint.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries).Length != 3)
+            if (!IsStandardProjectEndpoint(endpoint))
             {
                 throw new ArgumentException("Studio API keys require a standard Azure Foundry project endpoint.", nameof(endpoint));
             }
@@ -50,13 +54,23 @@ internal static class FoundryModel
 #pragma warning restore OPENAI001
         }
 
+        return CreateProject(endpoint, deployment, new AzureCliCredential(), disableRetries);
+    }
+
+    internal static IChatClient CreateProject(Uri endpoint, string deployment, TokenCredential credential, bool disableRetries,
+        PipelineTransport? transport = null)
+    {
         var options = new AIProjectClientOptions();
+        if (transport is not null)
+        {
+            options.Transport = transport;
+        }
         if (disableRetries)
         {
             options.RetryPolicy = new ClientRetryPolicy(0);
         }
 
-        var project = new AIProjectClient(endpoint, new AzureCliCredential(), options);
+        var project = new AIProjectClient(endpoint, credential, options);
         // The adapter uses the explicit deployment to set the Responses API request model.
 #pragma warning disable AAIP002, OPENAI001
         return project.ProjectOpenAIClient.GetProjectResponsesClient().AsIChatClient(deployment);

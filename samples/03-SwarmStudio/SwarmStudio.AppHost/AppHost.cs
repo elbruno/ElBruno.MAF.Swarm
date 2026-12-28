@@ -17,6 +17,7 @@ catch (Exception error) when (error is InvalidDataException or IOException or Un
     throw new InvalidDataException("Could not read the repository-root appsettings.Local.json. Check that it is readable and contains valid JSON.", error);
 }
 settings.AddEnvironmentVariables();
+var configuredMonitorToken = builder.Configuration["Parameters:monitorToken"];
 // Both configuration providers have read their overrides. Do not let child processes
 // inherit AppHost inputs outside the explicit per-resource bindings below.
 foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(name =>
@@ -48,7 +49,15 @@ var studio = builder.AddDotnetProject("swarmstudio", "../SwarmStudio.Web/SwarmSt
 
 if (builder.ExecutionContext.IsRunMode)
 {
-    var monitor = builder.AddParameter("monitorToken", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), secret: true);
+    if (configuredMonitorToken is not null &&
+        (configuredMonitorToken.Length != 64 || !configuredMonitorToken.All(char.IsAsciiHexDigit) ||
+            configuredMonitorToken.All(c => char.ToUpperInvariant(c) == char.ToUpperInvariant(configuredMonitorToken[0]))))
+    {
+        throw new InvalidOperationException("Parameters:monitorToken must be a cryptographically generated 64-character hexadecimal token.");
+    }
+
+    var monitor = builder.AddParameter("monitorToken",
+        configuredMonitorToken ?? Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), secret: true);
     var viewer = builder.AddParameterFromConfiguration("observerPassword", "Parameters:observerPassword", secret: true);
     viewer.AsOptional();
     studio.WithEnvironment("Monitor__Application", "studio")

@@ -94,6 +94,8 @@ finally {
 
 Stop with Ctrl+C, or use `aspire stop` from another terminal before deleting the temporary certificates. Do not mount an Azure CLI cache. Writer does not inherit your host CLI session. For real inference it needs runtime model configuration and the existing optional resource API-key parameter; the certificate password is separate. The certificate mount is read-only and neither it nor the model key is a build input. Readiness only confirms that Writer started. If TLS fails, check the certificate and both hostnames instead of bypassing validation.
 
+Aspire supplies the local OpenTelemetry endpoint to containerized Writer as well as the .NET processes. Use the same Inspector trace ID in the embedded Studio and independent Observer to find the Web run and Writer's `/responses`, agent, model and MCP spans. The Observer watches the run; disconnecting it does not stop execution. Runtime secrets are still visible to trusted local Docker administrators.
+
 To build and inspect the same image without Aspire:
 
 ```powershell

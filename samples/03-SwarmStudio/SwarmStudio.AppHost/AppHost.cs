@@ -92,6 +92,7 @@ switch (builder.Configuration["WriterHosting"] ?? "Process")
             "Parameters:writerCertificatePassword", secret: true);
         ConfigureWorker(builder.AddDockerfile("writer", "../../..", "samples/03-SwarmStudio/SwarmStudio.Writer/Dockerfile")
             .WithHttpsEndpoint(targetPort: 8443, name: "https")
+            .WithOtlpExporter()
             .WithEnvironment("ASPNETCORE_URLS", "https://+:8443")
             .WithEnvironment("SwarmStudio__WriterContainer", "true")
             .WithBindMount(certificateDirectory, "/certs", isReadOnly: true)

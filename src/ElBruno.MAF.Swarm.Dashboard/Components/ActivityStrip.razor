@@ -9,9 +9,11 @@
         {
             var selected = string.Equals(agent.Name, SelectedAgent, StringComparison.OrdinalIgnoreCase);
             <div @key="agent.Name" class="sd-activity__row @(selected ? "sd-activity__row--selected" : "")">
-                <span class="sd-activity__name"><img src="@DashboardText.Avatar(agent.Profile)" alt="" />@agent.Profile.DisplayName</span>
+                <button type="button" class="sd-activity__name" title="@agent.Profile.DisplayName" @onclick="() => OnSelectAgent.InvokeAsync(agent.Name)">
+                    <img data-sd-avatar src="@DashboardText.Avatar(agent.Profile)" alt="" /><span>@agent.Profile.DisplayName</span>
+                </button>
                 <span class="sd-activity__track">
-                    @foreach (var span in State.Activity.Where(span => span.Agent == agent.Name))
+                    @foreach (var span in State.Activity.Where(span => string.Equals(span.Agent, agent.Name, StringComparison.OrdinalIgnoreCase)))
                     {
                         var start = Percent(span.Start);
                         var width = Math.Max(0.6, Percent(span.End ?? Now) - start);

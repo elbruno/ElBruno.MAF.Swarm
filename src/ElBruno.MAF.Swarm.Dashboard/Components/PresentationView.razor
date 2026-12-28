@@ -1,5 +1,5 @@
 @* Presentation Mode: agents surround the shared Blackboard, which is the collaboration center. *@
-<div class="sd-presentation">
+<div class="sd-presentation" style="--sd-rows:@Math.Max(1, half)">
     <div class="sd-presentation__column sd-presentation__column--left">
         @foreach (var (agent, index) in Left.Select((agent, index) => (agent, index)))
         {

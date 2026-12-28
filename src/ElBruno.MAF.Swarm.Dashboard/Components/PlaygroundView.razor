@@ -7,7 +7,7 @@
             @foreach (var agent in State.Agents)
             {
                 <li @key="agent.Name">
-                    <img src="@DashboardText.Avatar(agent.Profile)" alt="" />
+                    <img data-sd-avatar src="@DashboardText.Avatar(agent.Profile)" alt="" />
                     <div>
                         <strong>@agent.Profile.DisplayName</strong>
                         <span class="sd-muted">@agent.Profile.Role</span>

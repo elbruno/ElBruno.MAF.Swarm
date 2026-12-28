@@ -8,14 +8,14 @@
             var broadcasts = State.Messages.Count(message => message.Recipients.IsEmpty && DashboardText.IsAddressedTo(message, agent.Name));
             var owned = State.Tasks.Where(task => string.Equals(task.Owner, agent.Name, StringComparison.OrdinalIgnoreCase)).ToArray();
             <div class="sd-inspector__identity">
-                <img src="@DashboardText.Avatar(agent.Profile)" alt="" />
+                <img data-sd-avatar src="@DashboardText.Avatar(agent.Profile)" alt="" />
                 <div>
                     <div class="sd-inspector__name">@agent.Profile.DisplayName</div>
                     <div class="sd-inspector__role">@agent.Profile.Role</div>
                     <span class="sd-state sd-state--@DashboardText.Css(agent.State)"><span class="sd-state__dot"></span>@agent.State</span>
                 </div>
             </div>
-            var span = State.Activity.LastOrDefault(candidate => candidate.Agent == agent.Name);
+            var span = State.Activity.LastOrDefault(candidate => string.Equals(candidate.Agent, agent.Name, StringComparison.OrdinalIgnoreCase));
             var published = State.Messages.LastOrDefault(candidate => string.Equals(candidate.Sender, agent.Name, StringComparison.OrdinalIgnoreCase));
             var received = State.Messages.LastOrDefault(candidate => DashboardText.RouteDirection(candidate, agent.Name) is "in" or "broadcast");
             var current = owned.Where(task => task.State != SwarmTaskState.Completed).ToArray();
@@ -77,6 +77,10 @@
             {
                 <div class="sd-inspector__error"><strong>Error</strong> @error</div>
             }
+        }
+        else if (SelectedAgent is not null)
+        {
+            <p class="sd-muted">Unknown agent: <code>@SelectedAgent</code></p>
         }
         else
         {
@@ -158,6 +162,6 @@
         }
     }
 
-    private SwarmAgentView? agent => State.FindAgent(SelectedAgent) ?? State.Agents.FirstOrDefault();
+    private SwarmAgentView? agent => SelectedAgent is null ? State.Agents.FirstOrDefault() : State.FindAgent(SelectedAgent);
     private SwarmMessage? message => SelectedMessage is { } id ? State.Messages.FirstOrDefault(candidate => candidate.Id == id) : null;
 }

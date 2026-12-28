@@ -186,7 +186,7 @@
         {
             _self = DotNetObjectReference.Create(this);
             _module = await JS.InvokeAsync<IJSObjectReference>("import", DashboardText.ScriptPath);
-            await _module.InvokeVoidAsync("attachShortcuts", _self);
+            await _module.InvokeVoidAsync("attachShortcuts", _self, SwarmDashboardImages.DefaultBee);
             if (Enum.TryParse<SwarmDashboardTheme>(await _module.InvokeAsync<string?>("loadTheme"), true, out var stored) &&
                 Enum.IsDefined(stored) && stored != _theme)
             {

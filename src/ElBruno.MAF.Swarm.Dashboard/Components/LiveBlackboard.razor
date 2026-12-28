@@ -23,7 +23,7 @@
                     @foreach (var agent in State.Agents)
                     {
                         <li @key="agent.Name">
-                            <img src="@DashboardText.Avatar(agent.Profile)" alt="" />
+                            <img data-sd-avatar src="@DashboardText.Avatar(agent.Profile)" alt="" />
                             <span><strong>@agent.Profile.DisplayName</strong><span>@agent.Profile.Role</span></span>
                         </li>
                     }
@@ -57,7 +57,7 @@
             <article @key="message.Id"
                      class="sd-message sd-message--@DashboardText.Css(message.Type) @(isLatest ? "sd-message--latest" : "") @(related ? "" : "sd-message--dim") @(SelectedMessage == message.Id ? "sd-message--selected" : "")"
                      @onclick="() => OnSelectMessage.InvokeAsync(message.Id)">
-                <img class="sd-message__avatar" src="@DashboardText.Avatar(sender)" alt="" />
+                <img data-sd-avatar class="sd-message__avatar" src="@DashboardText.Avatar(sender)" alt="" />
                 <div class="sd-message__body">
                     <div class="sd-message__meta">
                         <span class="sd-message__time">@DashboardText.Relative(State, message.Timestamp)</span>

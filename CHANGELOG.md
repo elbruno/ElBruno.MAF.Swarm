@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Dashboard: large teams can scroll the roster and timeline. Developer uses a selectable list when the graph would be too small. Cards and nodes support keyboard selection. Long names remain available in the Inspector, broken avatars use the bundled bee, and mixed-case IDs, unknown agents and unknown task owners are shown consistently.
+
 - Local Foundry endpoint, deployment and observability settings now use ignored root `appsettings.Local.json`, with environment-variable overrides. `setup.cs --migrate` imports recognized non-secret settings from the previous User Secrets store. Authentication defaults to `AzureCliCredential`.
 - Swarm Studio accepts the optional Aspire secret `Parameters:foundryApiKey`. Use `setup.cs --studio-key` to set, keep or replace it without echoing the key, or `--remove-studio-key` to remove it. Only the AppHost uses development User Secrets. A nonblank key selects resource-level Responses without fallback on failure; otherwise Studio uses the project client with `AzureCliCredential`.
 - Swarm Studio now launches Researcher, Writer and Reviewer as separate .NET 11 services through Aspire. Web keeps the Coordinator and authoritative Blackboard, sends worker turns over Responses and serves turn-scoped Blackboard tools over MCP. This is sample code only, with no Core or Dashboard API changes.

@@ -8,10 +8,11 @@ internal static class DashboardText
     public const string SystemSender = "swarm";
 
     public static string Avatar(SwarmAgentProfile profile) =>
-        profile.Name == SystemSender ? SwarmDashboardImages.Logo : profile.AvatarUrl ?? SwarmDashboardImages.DefaultBee;
+        string.Equals(profile.Name, SystemSender, StringComparison.OrdinalIgnoreCase) ? SwarmDashboardImages.Logo :
+        string.IsNullOrWhiteSpace(profile.AvatarUrl) ? SwarmDashboardImages.DefaultBee : profile.AvatarUrl;
 
     public static string DisplayName(SwarmDashboardState state, string name) =>
-        name == SystemSender ? "Swarm" : state.ProfileFor(name).DisplayName;
+        string.Equals(name, SystemSender, StringComparison.OrdinalIgnoreCase) ? "Swarm" : state.ProfileFor(name).DisplayName;
 
     public static string Css(SwarmAgentState state) => state.ToString().ToLowerInvariant();
 

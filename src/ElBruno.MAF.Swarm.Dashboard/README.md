@@ -39,6 +39,14 @@ Supply a `SwarmStudioScenario` with a default objective, agent profiles, and a r
 
 See the [Swarm Studio host](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) for a complete example. Runs are scoped to a browser circuit and are not persisted. Aspire and a model provider are optional host choices, not Dashboard dependencies.
 
+## Working with larger teams (current source)
+
+The roster comes from the scenario and runtime events. Playground and Presentation wrap or scroll the team so you can still reach the Blackboard and controls. Developer switches from the two-column graph to a scrollable list when the drawing would be too tall or the panel too small. The list marks who published the latest message and who it addressed. The timeline scrolls separately.
+
+Select a card, graph node or list entry with a click or with Tab and Enter or Space. Switch to Developer to inspect a selection, including the full name if a label is shortened. Agent IDs match without regard to case. An unknown owner is shown separately from an unclaimed task. Missing or broken avatars use the bundled bee.
+
+These changes are not in 0.1.0. The layout has been exercised with teams of 1, 3, 4, 5, 10 and 20. This is not a capacity guarantee. All views still share the host's embedded session.
+
 ## Offer Playground templates
 
 The current source adds the following optional parameters; they are not in the published 0.1.0 package. Every objective is editable: `Templates` are starting points, **Custom** starts blank, and **Restore template** brings back the original text. The scenario's single `RunAsync` delegate runs whichever objective the user submits. `Provider` is display metadata for the toolbar; while it has `SetupSteps`, Run is disabled and the steps are shown with copy buttons. The same session drives Playground (objectives and results), Presentation (agents and Blackboard), and Developer (messages, tasks, inspector and timeline).

@@ -67,8 +67,18 @@ function isTyping(target) {
 }
 
 // F toggles fullscreen and D switches modes. Typing, modified keys and Escape keep their normal behavior.
-export function attachShortcuts(dotnet) {
+export function attachShortcuts(dotnet, defaultAvatar) {
     detachShortcuts();
+    const fallback = image => {
+        if (!image?.matches?.(".sd-studio [data-sd-avatar]")) return;
+        const attribute = image instanceof SVGImageElement ? "href" : "src";
+        if (image.getAttribute(attribute) !== defaultAvatar) image.setAttribute(attribute, defaultAvatar);
+    };
+    const onError = event => fallback(event.target);
+    // Prerendered avatars may have failed before this module loaded.
+    document.querySelectorAll(".sd-studio img[data-sd-avatar]").forEach(image => {
+        if (image.complete && !image.naturalWidth) fallback(image);
+    });
     const onKey = event => {
         if (event.defaultPrevented || event.repeat || event.ctrlKey || event.altKey || event.metaKey
             || isTyping(event.target) || document.querySelector(".sd-playground__dialog[open]")) {
@@ -76,7 +86,11 @@ export function attachShortcuts(dotnet) {
         }
 
         const key = event.key.toLowerCase();
-        if (key === "f") {
+        if ((key === "enter" || key === " ") && event.target instanceof Element
+            && event.target.matches(".sd-studio :is(.sd-node, .sd-agent)[role=button]")) {
+            event.preventDefault();
+            event.target.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+        } else if (key === "f") {
             event.preventDefault();
             toggleFullscreen();
         } else if (key === "d") {
@@ -91,10 +105,12 @@ export function attachShortcuts(dotnet) {
     };
     const onChange = () => document.documentElement.classList.toggle("sd-fullscreen", !!document.fullscreenElement);
 
+    document.addEventListener("error", onError, true);
     document.addEventListener("keydown", onKey);
     document.addEventListener("click", onClick);
     document.addEventListener("fullscreenchange", onChange);
     detach = () => {
+        document.removeEventListener("error", onError, true);
         document.removeEventListener("keydown", onKey);
         document.removeEventListener("click", onClick);
         document.removeEventListener("fullscreenchange", onChange);

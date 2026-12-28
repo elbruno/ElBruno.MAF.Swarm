@@ -20,7 +20,12 @@
                     <span class="sd-task__owner">
                         @if (owner is not null)
                         {
-                            <img src="@DashboardText.Avatar(owner.Profile)" alt="" /> @owner.Profile.DisplayName
+                            <img data-sd-avatar src="@DashboardText.Avatar(owner.Profile)" alt="" />
+                            <span title="@owner.Profile.DisplayName">@owner.Profile.DisplayName</span>
+                        }
+                        else if (task.Owner is not null)
+                        {
+                            <span title="@task.Owner">Unknown: @task.Owner</span>
                         }
                         else
                         {

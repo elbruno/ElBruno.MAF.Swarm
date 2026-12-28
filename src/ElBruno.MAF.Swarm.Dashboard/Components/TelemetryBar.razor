@@ -41,7 +41,7 @@
                     {
                         var share = TokenBreakdown.Share(agent.ModelMetrics?.TotalTokens, model.TotalTokens);
                         <li>
-                            <span class="sd-share__name">@agent.Profile.DisplayName</span>
+                            <span class="sd-share__name" title="@agent.Profile.DisplayName">@agent.Profile.DisplayName</span>
                             <span class="sd-share__track" aria-hidden="true"><span style="width:@Css(share ?? 0)%"></span></span>
                             <span class="sd-share__value">@Count(agent.ModelMetrics?.TotalTokens) · @TokenBreakdown.Percent(share)</span>
                         </li>

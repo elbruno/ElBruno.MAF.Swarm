@@ -1,5 +1,7 @@
 @* Developer Mode communication graph. Agents keep the same left/right placement as Presentation Mode. *@
-<svg class="sd-graph" viewBox="0 0 @Width @Height" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Agent communication graph">
+@if (Height <= Width)
+{
+<svg class="sd-graph" viewBox="0 0 @Width @Height" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Agent communication graph">
     <defs>
         <marker id="@($"{_id}-arrow")" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0 0 10 5 0 10z" class="sd-graph__arrow" />
@@ -47,18 +49,43 @@
         var selected = string.Equals(node.Agent.Name, SelectedAgent, StringComparison.OrdinalIgnoreCase);
         <g @key="node.Agent.Name" class="sd-node sd-node--@DashboardText.Css(node.Agent.State) @(selected ? "sd-node--selected" : "")"
            transform="translate(@node.X @node.Y)" @onclick="() => OnSelectAgent.InvokeAsync(node.Agent.Name)"
-           role="button" tabindex="0" aria-label="@($"{node.Agent.Profile.DisplayName}, {node.Agent.State}")">
+           role="button" tabindex="0" aria-pressed="@(selected ? "true" : "false")"
+           aria-label="@($"{node.Agent.Profile.DisplayName}, {node.Agent.State}, turn {node.Agent.Turns}")">
+            <title>@node.Agent.Profile.DisplayName</title>
             <circle r="52" class="sd-node__halo" />
             <circle r="46" class="sd-node__ring" />
             <circle r="40" class="sd-node__bg" />
             @* Transparent artwork drawn unclipped so the whole bee stays visible. *@
-            <image href="@DashboardText.Avatar(node.Agent.Profile)" x="-46" y="-50" width="92" height="92"
+            <image data-sd-avatar href="@DashboardText.Avatar(node.Agent.Profile)" x="-46" y="-50" width="92" height="92"
                    preserveAspectRatio="xMidYMid meet" />
-            <text y="74" class="sd-node__name">@node.Agent.Profile.DisplayName</text>
-            <text y="93" class="sd-node__state">@node.Agent.State · turn @node.Agent.Turns</text>
+            <foreignObject x="-80" y="55" width="160" height="48">
+                <div class="sd-node__name">@node.Agent.Profile.DisplayName</div>
+                <div class="sd-node__state">@node.Agent.State · turn @node.Agent.Turns</div>
+            </foreignObject>
         </g>
     }
 </svg>
+}
+
+<div class="sd-graph-list" role="group" aria-label="Agent communication list">
+    @foreach (var agent in State.Agents)
+    {
+        var direction = State.IsActive ? DashboardText.RouteDirection(latest, agent.Name) : null;
+        var selected = string.Equals(agent.Name, SelectedAgent, StringComparison.OrdinalIgnoreCase);
+        <button @key="agent.Name" type="button" class="sd-graph-list__agent" aria-pressed="@(selected ? "true" : "false")"
+                title="@agent.Profile.DisplayName" @onclick="() => OnSelectAgent.InvokeAsync(agent.Name)">
+            <img data-sd-avatar src="@DashboardText.Avatar(agent.Profile)" alt="" />
+            <span>
+                <strong>@agent.Profile.DisplayName</strong>
+                <span class="sd-state sd-state--@DashboardText.Css(agent.State)"><span class="sd-state__dot"></span>@agent.State · turn @agent.Turns</span>
+            </span>
+            @if (direction is not null)
+            {
+                <span class="sd-chip" data-route="@direction">@(direction switch { "out" => "Published", "in" => "Addressed", _ => "Broadcast" })</span>
+            }
+        </button>
+    }
+</div>
 
 @code {
     // A compact drawing area keeps nodes and labels large when the SVG scales to the panel.

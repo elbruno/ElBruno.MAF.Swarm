@@ -193,7 +193,7 @@ public sealed record SwarmDashboardState
 
     private SwarmDashboardState Track(string agent, SwarmAgentState state, int turn, DateTimeOffset at)
     {
-        var open = Activity.FindLastIndex(span => span.Agent == agent && span.End is null);
+        var open = Activity.FindLastIndex(span => span.End is null && string.Equals(span.Agent, agent, StringComparison.OrdinalIgnoreCase));
         if (state == SwarmAgentState.Running)
         {
             return open >= 0 ? this : this with { Activity = Activity.Add(new SwarmActivitySpan(agent, turn, at, null)) };

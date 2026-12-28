@@ -2,8 +2,10 @@
 <div class="sd-developer">
     <section class="sd-panel sd-developer__graph">
         <header class="sd-panel-header"><Icon Name="graph" /><h2>Agent Graph</h2>
-            <span class="sd-board__count">Click an agent to inspect it</span></header>
-        <AgentGraph State="State" SelectedAgent="@SelectedAgent" OnSelectAgent="OnSelectAgent" />
+            <span class="sd-board__count">Select an agent to inspect it</span></header>
+        <div class="sd-developer__agents">
+            <AgentGraph State="State" SelectedAgent="@SelectedAgent" OnSelectAgent="OnSelectAgent" />
+        </div>
     </section>
     <div class="sd-developer__center">
         <LiveBlackboard State="State" SelectedAgent="@SelectedAgent" SelectedMessage="SelectedMessage"

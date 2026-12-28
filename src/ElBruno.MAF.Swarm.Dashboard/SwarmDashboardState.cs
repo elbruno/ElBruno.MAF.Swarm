@@ -29,6 +29,7 @@ public sealed record SwarmDashboardState
     public SwarmStudioScenario? Scenario { get; init; }
     public SwarmStudioPhase Phase { get; init; }
     public Guid? RunId { get; init; }
+    public System.Diagnostics.ActivityTraceId? TraceId { get; init; }
     public string? Option { get; init; }
     public DateTimeOffset? StartedAt { get; init; }
     public DateTimeOffset? FinishedAt { get; init; }

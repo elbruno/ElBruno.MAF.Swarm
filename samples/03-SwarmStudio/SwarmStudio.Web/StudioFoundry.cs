@@ -32,7 +32,7 @@ internal static class StudioFoundry
                 });
         }
 
-        return new(StudioTemplates.Scenario(request => run(endpoint, deployment, request)),
+        return new(StudioTemplates.Scenario(request => run(endpoint, deployment, request), deployment),
             new SwarmProviderInfo(ProviderName, deployment)
             {
                 Note = "Runs use your Azure resources and may incur charges. The Researcher uses the model's knowledge, not web search."

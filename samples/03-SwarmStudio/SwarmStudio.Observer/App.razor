@@ -20,6 +20,7 @@
         .connection :is(select, button) { font: inherit; min-width: 0; max-width: 24rem; background: light-dark(#f1f3f9,#262a3d);
             color: inherit; border: 1px solid light-dark(#cbd5e1,#475569); border-radius: .5rem; padding: .45rem .55rem; cursor: pointer; }
         .connection strong { margin-left: auto; color: light-dark(#6d28d9,#a78bfa); }
+        .connection .stale { color: light-dark(#92400e,#fcd34d); }
         .connection time { font-variant-numeric: tabular-nums; }
         /* Hide the old view immediately, before the server receives a native select change. */
         .connection:has(option:checked[data-current=no]) ~ .sd-studio { visibility: hidden; }

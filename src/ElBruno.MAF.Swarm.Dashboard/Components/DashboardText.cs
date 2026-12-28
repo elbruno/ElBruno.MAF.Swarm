@@ -7,6 +7,14 @@ internal static class DashboardText
 {
     public const string SystemSender = "swarm";
 
+    public static string? Origin(SwarmAgentProfile profile) => profile.Execution?.Origin switch
+    {
+        SwarmExecutionOrigin.InProcess => "In-process",
+        SwarmExecutionOrigin.RemoteService => "Remote service",
+        SwarmExecutionOrigin.ExternalAgent => "External agent",
+        _ => null
+    };
+
     public static string Avatar(SwarmAgentProfile profile) =>
         string.Equals(profile.Name, SystemSender, StringComparison.OrdinalIgnoreCase) ? SwarmDashboardImages.Logo :
         string.IsNullOrWhiteSpace(profile.AvatarUrl) ? SwarmDashboardImages.DefaultBee : profile.AvatarUrl;

@@ -17,8 +17,9 @@ var telemetry = new StudioTelemetry(StudioObservability.EnableSensitiveData(buil
 builder.Services.AddSingleton(telemetry);
 var feed = new MonitorFeed(builder.Configuration["Monitor:ApprovedObjectiveHash"],
     builder.Configuration["Monitor:Application"] ?? MonitorContract.DefaultApplication);
+var approvedDeployment = builder.Configuration["Monitor:ApprovedDeployment"];
 builder.Services.AddSingleton(services => StudioFoundry.Configure(builder.Configuration, (endpoint, deployment, request) =>
-    feed.ObserveAsync(request, StudioTemplates.Agents, observed =>
+    feed.ObserveAsync(request, StudioTemplates.Agents(deployment == approvedDeployment ? deployment : null), observed =>
         StudioFoundry.RunAsync(() => FoundryModel.Create(endpoint, deployment, disableRetries: true,
             apiKey: builder.Configuration["Foundry:ApiKey"]), services, observed, telemetry.SensitiveData))));
 

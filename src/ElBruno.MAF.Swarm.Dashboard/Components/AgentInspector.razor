@@ -1,7 +1,17 @@
+@inject IJSRuntime JS
+
 @* Details for the selected agent and, when chosen, the selected Blackboard message. *@
 <section class="sd-panel sd-inspector">
     <header class="sd-panel-header"><Icon Name="inspector" /><h2>Inspector</h2></header>
     <div class="sd-inspector__scroll">
+        @if (State.TraceId is { } trace && trace != default)
+        {
+            <div class="sd-trace">
+                <button type="button" class="sd-link-button" @onclick="() => CopyTrace(trace.ToHexString())"><Icon Name="copy" /> Copy trace ID</button>
+                <span role="status">@(_copiedTrace == trace.ToHexString() ? "Copied" : _copyFailed ? "Copy failed" : "")</span>
+                <code>@trace.ToHexString()</code>
+            </div>
+        }
         @if (agent is not null)
         {
             var addressed = State.Messages.Count(message => !message.Recipients.IsEmpty && message.Recipients.Contains(agent.Name, StringComparer.OrdinalIgnoreCase));
@@ -21,6 +31,13 @@
             var current = owned.Where(task => task.State != SwarmTaskState.Completed).ToArray();
             <dl class="sd-facts">
                 <dt>Agent name</dt><dd><code>@agent.Name</code></dd>
+                @if (agent.Profile.Execution is { } execution)
+                {
+                    <dt>Execution origin</dt><dd>@(DashboardText.Origin(agent.Profile) ?? "Unknown")</dd>
+                    <dt>Service</dt><dd>@Label(execution.Service)</dd>
+                    <dt title="Configured deployment or approved alias, not a model revision">Deployment</dt><dd>@Label(execution.Deployment)</dd>
+                    <dt>Provider</dt><dd>@Label(execution.Provider)</dd>
+                }
                 <dt>Last activity</dt>
                 <dd>
                     @if (span is null)
@@ -44,12 +61,12 @@
                 @if (State.Provider is not null || agent.ModelMetrics is not null)
                 {
                     var model = agent.ModelMetrics;
-                    @if (State.Provider is { } provider)
+                    @if (agent.Profile.Execution is null && State.Provider is { } provider)
                     {
-                        <dt>Provider</dt><dd>@provider.Name @provider.Model</dd>
+                        <dt>Run provider</dt><dd>@provider.Name @provider.Model</dd>
                     }
-                    <dt>Model calls</dt><dd>@(model?.Calls ?? 0)</dd>
-                    <dt title="Cumulative call time can overlap across agents">Model time</dt><dd>@DashboardText.Seconds(model?.ModelTime ?? TimeSpan.Zero)</dd>
+                    <dt>Model calls</dt><dd>@(model?.Calls.ToString() ?? "N/A")</dd>
+                    <dt title="Cumulative call time can overlap across agents">Model time</dt><dd>@(model is null ? "N/A" : DashboardText.Seconds(model.ModelTime))</dd>
                 }
             </dl>
             @if (State.Provider is not null || agent.ModelMetrics is not null)
@@ -61,7 +78,7 @@
                 }
                 else
                 {
-                    <p class="sd-muted sd-inspector__none">No model calls yet.</p>
+                    <p class="sd-muted sd-inspector__none">No usage reported.</p>
                 }
             }
             @foreach (var task in current)
@@ -128,6 +145,16 @@
     [Parameter] public EventCallback<Guid> OnSelectMessage { get; set; }
 
     private readonly HashSet<Guid> _expanded = [];
+    private string? _copiedTrace;
+    private bool _copyFailed;
+
+    private static string Label(string? value) => string.IsNullOrWhiteSpace(value) ? "Unavailable" : value;
+
+    private async Task CopyTrace(string trace)
+    {
+        _copyFailed = !await DashboardText.CopyAsync(JS, trace);
+        _copiedTrace = _copyFailed ? null : trace;
+    }
 
     // Shows a real Blackboard message; long text is clamped until expanded, and clicking the header selects the message.
     private RenderFragment Preview(string title, SwarmMessage? message) => @<div class="sd-inspector__preview">

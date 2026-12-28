@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -45,7 +46,7 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash, string applicat
     }
 
     // Called under the same lock as the first event, so a listed projection always has a start time.
-    private Projection? Start(Guid id, string objective, IReadOnlyList<SwarmAgentProfile> profiles)
+    private Projection? Start(Guid id, string objective, IReadOnlyList<SwarmAgentProfile> profiles, ActivityTraceId? trace)
     {
         var content = approvedObjectiveHash is not null && objective.Length <= 16000 &&
             Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(objective))) == approvedObjectiveHash;
@@ -72,6 +73,7 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash, string applicat
         var projection = new Projection(id, content);
         projection.State = projection.State with
         {
+            TraceId = trace,
             SubmittedObjective = projection.Text(objective),
             Agents = [.. profiles.Select(p => new SwarmAgentView(p with
             {
@@ -181,18 +183,26 @@ internal sealed class MonitorFeed(string? approvedObjectiveHash, string applicat
             {
                 if (e.Kind == SwarmEventKind.SwarmStarted && run is null)
                 {
+                    // Core emits this event synchronously inside its tagged run activity.
+                    ActivityTraceId? trace = Activity.Current is
+                    { Source.Name: "ElBruno.MAF.Swarm", OperationName: "Swarm run", IdFormat: ActivityIdFormat.W3C } activity &&
+                        activity.GetTagItem("swarm.run.id") as string == e.RunId.ToString() ? activity.TraceId : null;
                     lock (_gate)
                     {
                         run = e.RunId;
                         if (e.SequenceNumber == 1)
                         {
-                            projection = Start(e.RunId, request.Objective, profiles);
+                            projection = Start(e.RunId, request.Objective, profiles, trace);
                         }
                         else
                         {
                             _unavailable = e.RunId;
                         }
                         Publish("event", new(Event: e));
+                    }
+                    if (trace is { } id)
+                    {
+                        request.ReportTraceId?.Invoke(id);
                     }
                 }
                 else

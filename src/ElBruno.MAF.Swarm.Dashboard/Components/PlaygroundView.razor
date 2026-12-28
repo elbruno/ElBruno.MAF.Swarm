@@ -10,6 +10,10 @@
                     <img data-sd-avatar src="@DashboardText.Avatar(agent.Profile)" alt="" />
                     <div>
                         <strong>@agent.Profile.DisplayName</strong>
+                        @if (DashboardText.Origin(agent.Profile) is { } origin)
+                        {
+                            <span>@origin</span>
+                        }
                         <span class="sd-muted">@agent.Profile.Role</span>
                         <span class="sd-state sd-state--@DashboardText.Css(agent.State)"><span class="sd-state__dot"></span>@agent.State</span>
                     </div>

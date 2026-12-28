@@ -1,7 +1,19 @@
+using System.Diagnostics;
+
 namespace ElBruno.MAF.Swarm.Dashboard;
 
+/// <summary>Where the agent runs relative to the Swarm runtime, not where its model runs.</summary>
+public enum SwarmExecutionOrigin { Unknown, InProcess, RemoteService, ExternalAgent }
+
+/// <summary>Host-approved display labels. A deployment alias does not identify a provider's model revision.</summary>
+public sealed record SwarmAgentExecution(SwarmExecutionOrigin Origin, string? Service = null,
+    string? Deployment = null, string? Provider = null);
+
 /// <summary>How an agent is presented. The dashboard works with any agent name; unknown agents get a fallback avatar.</summary>
-public sealed record SwarmAgentProfile(string Name, string DisplayName, string Role, string? AvatarUrl = null);
+public sealed record SwarmAgentProfile(string Name, string DisplayName, string Role, string? AvatarUrl = null)
+{
+    public SwarmAgentExecution? Execution { get; init; }
+}
 
 /// <summary>Obsolete. The Dashboard no longer shows run options such as a simulation speed.</summary>
 [Obsolete("The Dashboard ignores run options. Swarm Studio no longer has a simulation mode or speed selector.")]
@@ -23,6 +35,9 @@ public sealed record SwarmRunRequest(
 
     /// <summary>Replace one agent's cumulative model metrics. Report from the host's model client, not the scheduler.</summary>
     public Action<string, SwarmModelMetrics>? ReportModelMetrics { get; init; }
+
+    /// <summary>Report the actual run activity's trace ID at startup, if tracing is enabled.</summary>
+    public Action<ActivityTraceId>? ReportTraceId { get; init; }
 }
 
 /// <summary>An editable Playground objective. Templates hold objectives only, never agent responses or results.</summary>

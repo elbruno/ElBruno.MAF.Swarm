@@ -6,12 +6,16 @@ namespace SwarmStudio.Web;
 // What Studio shows: the four real agents and editable starting objectives. Templates never contain answers.
 internal static class StudioTemplates
 {
-    public static IReadOnlyList<SwarmAgentProfile> Agents { get; } =
+    public static IReadOnlyList<SwarmAgentProfile> Agents(string? deployment) =>
     [
-        new("coordinator", "Coordinator", "Plans and coordinates the work.", SwarmDashboardImages.CoordinatorBee),
-        new("researcher", "Researcher", "Finds relevant information.", SwarmDashboardImages.ResearcherBee),
-        new("writer", "Writer", "Writes in a separate service.", SwarmDashboardImages.WriterBee),
-        new("reviewer", "Reviewer", "Reviews and improves the result.", SwarmDashboardImages.ReviewerBee),
+        new("coordinator", "Coordinator", "Plans and coordinates the work.", SwarmDashboardImages.CoordinatorBee)
+        { Execution = new(SwarmExecutionOrigin.InProcess, "swarmstudio", deployment, StudioFoundry.ProviderName) },
+        new("researcher", "Researcher", "Finds relevant information.", SwarmDashboardImages.ResearcherBee)
+        { Execution = new(SwarmExecutionOrigin.RemoteService, "researcher", deployment, StudioFoundry.ProviderName) },
+        new("writer", "Writer", "Drafts and revises.", SwarmDashboardImages.WriterBee)
+        { Execution = new(SwarmExecutionOrigin.RemoteService, "writer", deployment, StudioFoundry.ProviderName) },
+        new("reviewer", "Reviewer", "Reviews and improves the result.", SwarmDashboardImages.ReviewerBee)
+        { Execution = new(SwarmExecutionOrigin.RemoteService, "reviewer", deployment, StudioFoundry.ProviderName) },
     ];
 
     public static IReadOnlyList<SwarmObjectiveTemplate> Objectives { get; } =
@@ -26,8 +30,8 @@ internal static class StudioTemplates
             "talk"),
     ];
 
-    public static SwarmStudioScenario Scenario(Func<SwarmRunRequest, Task<SwarmResult>> runAsync) =>
-        new(Objectives[0].Objective, Agents, runAsync)
+    public static SwarmStudioScenario Scenario(Func<SwarmRunRequest, Task<SwarmResult>> runAsync, string? deployment = null) =>
+        new(Objectives[0].Objective, Agents(deployment), runAsync)
         {
             Description = "The coordinator delegates work on a shared Blackboard. Agents claim open tasks, message each other directly "
                 + "and review drafts before the coordinator submits the result. The models decide each step, so runs can differ."

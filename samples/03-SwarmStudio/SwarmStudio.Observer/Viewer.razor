@@ -31,7 +31,11 @@
     {
         <button type="button" @onclick="Toggle">@(_detached ? "Reconnect" : "Disconnect")</button>
     }
-    <strong role="status">@_view.Connection</strong>
+    <strong role="status" class="@(_view.State is not null && !Connected ? "stale" : null)">@_view.Connection</strong>
+    @if (Connected && _view.State is { } current)
+    {
+        <span>@(current.IsActive ? "Live" : "Final snapshot")</span>
+    }
     <span>Read only</span>
     @if (_view.ObservedAt is { } observed)
     {
@@ -45,7 +49,14 @@
 
 @if (_view.State is { } state)
 {
-    <SwarmStudioDashboard @key="_reader" ObservedState="state" Title="Swarm Studio Observer" DefaultTheme="SwarmDashboardTheme.Light" />
+    <SwarmStudioDashboard @key="_reader" ObservedState="state" Title="Swarm Studio Observer" DefaultTheme="SwarmDashboardTheme.Light">
+        <ObserverStatus>
+            @if (!Connected)
+            {
+                <span class="sd-chip sd-chip--warning">Stale data</span>
+            }
+        </ObserverStatus>
+    </SwarmStudioDashboard>
 }
 else
 {
@@ -65,6 +76,7 @@ else
     private CancellationTokenSource? _stop;
     private Task _watch = Task.CompletedTask;
     private bool _detached;
+    private bool Connected => _view.Connection == "Connected";
 
     protected override void OnInitialized() => Switch(Applications.First(), null);
 

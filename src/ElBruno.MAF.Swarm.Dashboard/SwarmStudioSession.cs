@@ -68,6 +68,8 @@ public sealed class SwarmStudioSession : IDisposable
                 _stop.Token)
             {
                 Objective = State.SubmittedObjective!,
+                ReportTraceId = id => Update(generation, state => id == default || state.TraceId is not null
+                    ? state : state with { TraceId = id }),
                 ReportModelMetrics = (agent, metrics) => Update(generation, state => state.WithModelMetrics(agent, metrics))
             };
         }

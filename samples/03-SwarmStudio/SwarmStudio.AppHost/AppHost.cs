@@ -52,9 +52,12 @@ if (builder.ExecutionContext.IsRunMode)
     viewer.AsOptional();
     studio.WithEnvironment("Monitor__Application", "studio")
         .WithEnvironment("Monitor__Token", monitor);
-    if (builder.Configuration["Monitor:ApprovedObjectiveHash"] is { } hash)
+    foreach (var key in new[] { "ApprovedObjectiveHash", "ApprovedDeployment" })
     {
-        studio.WithEnvironment("Monitor__ApprovedObjectiveHash", hash);
+        if (builder.Configuration[$"Monitor:{key}"] is { } value)
+        {
+            studio.WithEnvironment($"Monitor__{key}", value);
+        }
     }
     builder.AddDotnetProject("observer", "../SwarmStudio.Observer/SwarmStudio.Observer.csproj")
         .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")

@@ -62,6 +62,45 @@ When tracing is active, use **Copy trace ID** in the Inspector. Open **Traces** 
 
 Count `chat` spans for logical model calls. A single remote turn can include several calls. A Responses request to a worker is not another model call. MCP HTTP requests include setup and tool discovery, not just `tools/call`. Cached input is part of input, never an extra chargeable count to add to the total.
 
+## Run Writer in a local Linux container
+
+Normal `aspire run` uses a local .NET Writer process and does not require Docker. To opt in, use Docker Desktop in Linux mode and a trusted, exportable .NET development certificate valid for `localhost` and Aspire's local tunnel (`aspire.dev.internal`). Only Writer runs in Docker. Aspire discovers it as `writer` over HTTPS; Writer reaches only Web's configured HTTPS MCP endpoint through its Aspire reference. Web, Researcher, Reviewer and Observer remain local processes. This is not a Foundry Hosted Agent deployment.
+
+From the repository root in a fresh PowerShell 7 terminal:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+dotnet dev-certs https --check --trust
+$certs = [IO.Directory]::CreateTempSubdirectory('studio-writer-')
+$env:WriterHosting = 'Container'
+$env:WriterCertificateDirectory = $certs.FullName
+$env:Parameters__writerCertificatePassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+try {
+    $pfx = Join-Path $certs.FullName 'writer.pfx'
+    dotnet dev-certs https -ep $pfx -p $env:Parameters__writerCertificatePassword
+    $cert = [Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadPkcs12FromFile(
+        $pfx, $env:Parameters__writerCertificatePassword,
+        [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
+    try { [IO.File]::WriteAllText((Join-Path $certs.FullName 'host.pem'), $cert.ExportCertificatePem()) }
+    finally { $cert.Dispose() }
+    aspire run
+}
+finally {
+    Remove-Item Env:\WriterHosting, Env:\WriterCertificateDirectory, Env:\Parameters__writerCertificatePassword
+    $certs.Delete($true)
+}
+```
+
+Stop with Ctrl+C, or use `aspire stop` from another terminal before deleting the temporary certificates. Do not mount an Azure CLI cache. Writer does not inherit your host CLI session. For real inference it needs runtime model configuration and the existing optional resource API-key parameter; the certificate password is separate. The certificate mount is read-only and neither it nor the model key is a build input. Readiness only confirms that Writer started. If TLS fails, check the certificate and both hostnames instead of bypassing validation.
+
+To build and inspect the same image without Aspire:
+
+```powershell
+docker build -t swarmstudio-writer:local -f .\samples\03-SwarmStudio\SwarmStudio.Writer\Dockerfile .
+docker image inspect swarmstudio-writer:local --format '{{.Id}} {{.Size}} {{.Config.User}}'
+```
+
 ## Independent observer
 
 To watch the same execution in a separate process, use a trusted local machine, a trusted HTTPS development certificate and a strong, unique viewer password. After the usual setup, launch from the repository root with PowerShell 7:

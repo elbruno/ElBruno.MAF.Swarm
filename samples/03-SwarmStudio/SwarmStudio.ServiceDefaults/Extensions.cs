@@ -17,9 +17,16 @@ public static class Extensions
     private const string HealthEndpointPath = "/health";
     private const string AlivenessEndpointPath = "/alive";
 
-    public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
+    public static TBuilder AddServiceDefaults<TBuilder>(this TBuilder builder, Uri? containerBlackboard = null)
+        where TBuilder : IHostApplicationBuilder
     {
-        builder.ConfigureOpenTelemetry();
+        if (containerBlackboard is not null &&
+            containerBlackboard is not { Scheme: "https", Host: "aspire.dev.internal" or "host.docker.internal", UserInfo: "" })
+        {
+            throw new InvalidOperationException("Container Writer requires an HTTPS Web reference on the local Aspire or Docker Desktop host.");
+        }
+
+        builder.ConfigureOpenTelemetry(containerBlackboard);
 
         builder.AddDefaultHealthChecks();
 
@@ -29,12 +36,13 @@ public static class Extensions
         builder.Services.AddHttpClient("studio", client => client.Timeout = Timeout.InfiniteTimeSpan)
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
             .AddServiceDiscovery()
-            .AddHttpMessageHandler(() => new LocalServiceHandler());
+            .AddHttpMessageHandler(() => new LocalServiceHandler(containerBlackboard));
 
         return builder;
     }
 
-    public static TBuilder ConfigureOpenTelemetry<TBuilder>(this TBuilder builder) where TBuilder : IHostApplicationBuilder
+    public static TBuilder ConfigureOpenTelemetry<TBuilder>(this TBuilder builder, Uri? containerBlackboard = null)
+        where TBuilder : IHostApplicationBuilder
     {
         builder.Logging.AddOpenTelemetry(logging =>
         {
@@ -61,7 +69,8 @@ public static class Extensions
                             && !context.Request.Path.StartsWithSegments("/readiness")
                     )
                     // Keep the local distributed hops, not private provider URLs.
-                    .AddHttpClientInstrumentation(options => options.FilterHttpRequestMessage = request => request.RequestUri?.IsLoopback == true)
+                    .AddHttpClientInstrumentation(options => options.FilterHttpRequestMessage = request =>
+                        request.RequestUri?.IsLoopback == true || IsContainerBlackboard(request.RequestUri, containerBlackboard))
                     .AddSource("Experimental.ModelContextProtocol");
             });
 
@@ -69,10 +78,16 @@ public static class Extensions
         return builder;
     }
 
-    private sealed class LocalServiceHandler : DelegatingHandler
+    private static bool IsContainerBlackboard(Uri? target, Uri? blackboard) =>
+        blackboard is not null &&
+        target is { Scheme: "https", UserInfo: "", AbsolutePath: "/mcp" } &&
+        target.Authority == blackboard.Authority;
+
+    private sealed class LocalServiceHandler(Uri? containerBlackboard) : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            request.RequestUri is { IsLoopback: true, Scheme: "https" } ? base.SendAsync(request, cancellationToken)
+            request.RequestUri is { IsLoopback: true, Scheme: "https" } || IsContainerBlackboard(request.RequestUri, containerBlackboard)
+                ? base.SendAsync(request, cancellationToken)
                 : throw new HttpRequestException("Start both local services with Aspire.");
     }
 

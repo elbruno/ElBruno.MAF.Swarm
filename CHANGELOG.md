@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Swarm Studio: local opt-in Linux Docker hosting for Writer. Process mode is still the default; the other Studio services and both NuGet libraries are unchanged.
+
 ## 0.2.0 (candidate, not published)
 
 - Core: run and turn activities correlate execution with host traces without adding a model provider dependency.

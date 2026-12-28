@@ -23,6 +23,7 @@ foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().W
     name.StartsWith("Monitor__", StringComparison.OrdinalIgnoreCase) ||
     name.StartsWith("Foundry__", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("Parameters__foundryApiKey", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Parameters__writerCertificatePassword", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("Parameters__monitorToken", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("Parameters__observerPassword", StringComparison.OrdinalIgnoreCase)))
 {
@@ -69,24 +70,57 @@ if (builder.ExecutionContext.IsRunMode)
         .WithEnvironment("Monitor__ViewerPassword", viewer);
 }
 
-var workers = new[]
+ConfigureWorker(builder.AddDotnetProject("researcher", "../SwarmStudio.Researcher/SwarmStudio.Researcher.csproj")
+    .WithHttpsEndpoint(name: "https"));
+switch (builder.Configuration["WriterHosting"] ?? "Process")
 {
-    builder.AddDotnetProject("researcher", "../SwarmStudio.Researcher/SwarmStudio.Researcher.csproj"),
-    builder.AddDotnetProject("writer", "../SwarmStudio.Writer/SwarmStudio.Writer.csproj"),
-    builder.AddDotnetProject("reviewer", "../SwarmStudio.Reviewer/SwarmStudio.Reviewer.csproj")
-};
+    case "Process":
+        ConfigureWorker(builder.AddDotnetProject("writer", "../SwarmStudio.Writer/SwarmStudio.Writer.csproj")
+            .WithHttpsEndpoint(name: "https"));
+        break;
+    case "Container" when builder.ExecutionContext.IsRunMode:
+        var certificateDirectory = builder.Configuration["WriterCertificateDirectory"];
+        if (string.IsNullOrWhiteSpace(certificateDirectory) || !Path.IsPathFullyQualified(certificateDirectory) ||
+            !File.Exists(Path.Combine(certificateDirectory, "writer.pfx")) ||
+            !File.Exists(Path.Combine(certificateDirectory, "host.pem")) ||
+            string.IsNullOrWhiteSpace(builder.Configuration["Parameters:writerCertificatePassword"]))
+        {
+            throw new InvalidOperationException("Container Writer requires an absolute WriterCertificateDirectory with writer.pfx and host.pem, and Parameters:writerCertificatePassword.");
+        }
 
-foreach (var worker in workers)
+        var certificatePassword = builder.AddParameterFromConfiguration("writerCertificatePassword",
+            "Parameters:writerCertificatePassword", secret: true);
+        ConfigureWorker(builder.AddDockerfile("writer", "../../..", "samples/03-SwarmStudio/SwarmStudio.Writer/Dockerfile")
+            .WithHttpsEndpoint(targetPort: 8443, name: "https")
+            .WithEnvironment("ASPNETCORE_URLS", "https://+:8443")
+            .WithEnvironment("SwarmStudio__WriterContainer", "true")
+            .WithBindMount(certificateDirectory, "/certs", isReadOnly: true)
+            .WithEnvironment("ASPNETCORE_Kestrel__Certificates__Default__Path", "/certs/writer.pfx")
+            .WithEnvironment("ASPNETCORE_Kestrel__Certificates__Default__Password", certificatePassword)
+            .WithEnvironment("SSL_CERT_DIR", "/certs:/etc/ssl/certs")
+            .WithEnvironment("SSL_CERT_FILE", "/certs/host.pem"));
+        break;
+    default:
+        throw new InvalidOperationException("WriterHosting must be Process or Container (local run only).");
+}
+ConfigureWorker(builder.AddDotnetProject("reviewer", "../SwarmStudio.Reviewer/SwarmStudio.Reviewer.csproj")
+    .WithHttpsEndpoint(name: "https"));
+ConfigureInference(studio);
+
+builder.Build().Run();
+
+void ConfigureWorker<T>(IResourceBuilder<T> worker)
+    where T : class, IResourceWithEndpoints, IResourceWithEnvironment
 {
     worker.WithEnvironment("ASPNETCORE_ENVIRONMENT", builder.Environment.EnvironmentName)
-        .WithHttpsEndpoint(name: "https")
         .WithHttpHealthCheck("/readiness")
         .WithReference(studio);
     // Only Web waits. Workers call back to the Blackboard during turns, never at startup.
-    studio.WithReference(worker).WaitFor(worker);
+    studio.WithReference(worker.GetEndpoint("https")).WaitFor(worker);
+    ConfigureInference(worker);
 }
 
-foreach (var service in workers.Prepend(studio))
+void ConfigureInference<T>(IResourceBuilder<T> service) where T : IResourceWithEnvironment
 {
     service.WithEnvironment("Foundry__ApiKey", foundryApiKey);
     const string capture = "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT";
@@ -102,5 +136,3 @@ foreach (var service in workers.Prepend(studio))
         }
     }
 }
-
-builder.Build().Run();

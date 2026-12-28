@@ -36,7 +36,16 @@ public static class SwarmWorker
         }
 
         builder.Services.AddStudioObservability();
-        builder.AddServiceDefaults();
+        Uri? containerBlackboard = null;
+        if (name == "writer" && bool.TryParse(builder.Configuration["SwarmStudio:WriterContainer"], out var container) && container)
+        {
+            if (!Uri.TryCreate(builder.Configuration["services:swarmstudio:https:0"], UriKind.Absolute, out containerBlackboard))
+            {
+                throw new InvalidOperationException("Container Writer requires an Aspire HTTPS reference to Web.");
+            }
+        }
+
+        builder.AddServiceDefaults(containerBlackboard);
         builder.Services.AddHttpContextAccessor();
 
         var configured = FoundryModel.IsProjectEndpoint(builder.Configuration["Foundry:Endpoint"]?.Trim() ?? "", out var endpoint) &&

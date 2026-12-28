@@ -27,6 +27,7 @@ foreach ($image in "bee-coordinator.png", "bee-researcher.png", "bee-writer.png"
     Copy-Item -LiteralPath $source -Destination (Join-Path $OutputPath "assets\images") -Force
 }
 
+Copy-Item -Path (Join-Path $PSScriptRoot "assets\studio\*.webp") -Destination (Join-Path $OutputPath "assets\studio") -Force
 $studioSource = Join-Path $repositoryRoot "docs\images"
 foreach ($asset in "swarm-studio-presentation.png", "swarm-studio-developer.png", "swarm-studio.gif") {
     $source = Join-Path $studioSource $asset

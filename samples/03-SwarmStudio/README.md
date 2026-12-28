@@ -54,6 +54,14 @@ The Researcher uses the model's existing knowledge, not web search. Credentials 
 
 Telemetry distinguishes Swarm turns, Blackboard tool invocations and logical model calls. Logical calls include tool follow-ups, not HTTP retries. Counts sum per-agent provider-reported input, output and total tokens independently. Missing values are N/A; partial totals sum only the values received, including calls from turns that may not have finished. The Inspector shows cumulative model-call time per agent, which can overlap and is not wall time.
 
+## Where an agent runs
+
+Playground and Presentation show the host-supplied origin. In Developer, select an agent to see its service, deployment, provider and usage. The Coordinator runs **in-process** in `swarmstudio`. Researcher, Writer and Reviewer run in **remote services** `researcher`, `writer` and `reviewer`. All four call Microsoft Foundry. Agent location does not describe model location, and the configured deployment is not proof of a model revision.
+
+When tracing is active, use **Copy trace ID** in the Inspector. Open **Traces** in your own Aspire dashboard and match the ID of the `Swarm run` activity. It is not the run GUID or the observer's HTTP trace. There's no generated dashboard link or login URL. Without a matching activity the action is absent.
+
+Count `chat` spans for logical model calls. A single remote turn can include several calls. A Responses request to a worker is not another model call. MCP HTTP requests include setup and tool discovery, not just `tools/call`. Cached input is part of input, never an extra chargeable count to add to the total.
+
 ## Independent observer
 
 To watch the same execution in a separate process, use a trusted local machine, a trusted HTTPS development certificate and a strong, unique viewer password. After the usual setup, launch from the repository root with PowerShell 7:
@@ -68,6 +76,10 @@ Open **observer** over HTTPS in Aspire. Sign in as `viewer` using that password,
 Open **swarmstudio** separately. Only its embedded Dashboard has Run, Stop, Reset, provider settings and editable templates. Each application owns its agents, model clients, credentials, scheduler, authoritative per-run Blackboard and execution lifetime. The observer reuses Playground, Presentation and Developer without running agents. It needs no Foundry settings, Azure CLI login or worker permissions.
 
 Choose **Application**, then **Run**. The observer waits for the first execution or initially selects the newest retained run. Run labels show a short ID, status, agent count and UTC start time. Use **Refresh** for new runs. A selection stays pinned even when a newer run appears. An evicted run stays unavailable until you choose another. **Disconnect** and **Reconnect** only affect this viewer. Switching clears the previous view, including selected agents and messages. Each browser circuit follows one stream.
+
+**Live** and **Final snapshot** describe the selected projection, not the connection. Check the last observation time. A disconnected or reconnecting view can retain a visibly stale snapshot while the producer keeps running. A lost authorization clears protected data.
+
+The observer receives approved service and provider labels. Deployment is **Unavailable** by default. To share a nonconfidential alias, set `Monitor__ApprovedDeployment` in the AppHost process to the exact configured deployment before launch. This applies to that producer's runs, independently of text approval. Remove it before restarting to withhold it again. Never approve endpoints, IDs, credentials or configuration blobs. Only bounded display labels pass the sample filter; it cannot identify every secret.
 
 ### Observe multiple applications
 
@@ -97,6 +109,8 @@ Open `https://localhost:7103` as `viewer`. The server, not the browser, pins eac
 The observer requests `GET /monitor/runs?catalog=2` for authorized summaries (application, run and projection IDs, lifecycle, timestamps and agent counts). An empty producer returns 204. The unversioned GET still returns just the latest identity for older readers. Update both sides for selection: the new reader rejects an unversioned identity as a catalog. For a single standalone producer, the previous `Monitor__Origin` and `Monitor__Token` configuration still works with the default `Swarm Studio` ID.
 
 `GET /monitor/runs/{id}/events?instance={instance}` pins the retained projection even if a restarted producer reuses an ID. The V1 Server-Sent Events stream begins with a snapshot followed by ordered events, cumulative metric replacements and the host's final decision. Duplicates are ignored. A gap or dropped connection marks the view stale until a fresh snapshot arrives. No replay or persistence.
+
+Execution labels and the trace ID are optional snapshot fields, not a new stream or catalog version. A producer with the V2 catalog but no metadata still works. Readers that ignore unknown JSON properties can skip the additions. Unsupported execution labels or missing trace IDs do not require discarding the run.
 
 By default, only structural data such as agent profiles, states, message routes, task owners and usage is shared. Text is withheld. For a reviewed **synthetic** test only, a process-local `Monitor__ApprovedObjectiveHash` (uppercase SHA-256 of the exact UTF-8 objective) opts in the first matching run per producer lifetime to share objective, board text, task titles and accepted output. Remove this override before restarting. Text filtering is not a general secret detector. Never opt in confidential workloads.
 

@@ -14,7 +14,7 @@ Build a team of AI agents in C# with [Microsoft Agent Framework](https://learn.m
 
 **Watch the Writer and Reviewer.** The Reviewer asks for a concrete example. The Writer revises the draft and sends it back through the Blackboard. Agents talk to each other directly; the Coordinator can follow the exchange without forwarding either message.
 
-Previous-version visuals: the animation and screenshots in this README were recorded with an earlier Swarm Studio that included an offline simulation and a provider selector. Swarm Studio now runs real model-backed agents only; updated visuals will follow.
+The animation above is an earlier offline demo. The [current Studio screenshots](#presentation-mode) show real Foundry execution with private labels masked. The [browser simulation](https://elbruno.github.io/ElBruno.MAF.Swarm/#simulation) still works without credentials.
 
 [Swarm Studio](#swarm-studio) · [Samples](#samples) · [Quick start](#quick-start) · [Microsoft Foundry](#run-with-microsoft-foundry) · [Limitations](#current-limitations)
 
@@ -28,7 +28,7 @@ A **Swarm** is a group of agents working toward a shared goal, inspired by [Goog
 - **Atomic task ownership.** When several agents try to claim the same task, only one succeeds, and only the owner can complete it.
 - **Provider-independent.** The core does not depend on Azure, Aspire, Blazor, or any particular model provider. Agents can use any tool-capable `IChatClient` through Agent Framework's `ChatClientAgent`.
 
-The current implementation supports static registration, concurrent in-process execution, per-agent sessions, and ordered live events.
+Core schedules registered agents in one process with per-agent sessions and ordered events. The current Studio **source sample** can delegate turns across processes. Installing the 0.1.0 packages gives you the runtime and reusable Blazor components, not distributed hosting, remote monitoring or the new execution metadata.
 
 ```mermaid
 flowchart LR
@@ -164,13 +164,15 @@ Playground is the sample's default tab. **Technical article**, **Comparison** an
 
 Presentation Mode places the bee agents around a large Live Blackboard. Active agents are highlighted, the latest message route is animated between sender and recipient, and every message shows its mentions, kind and linked task. It is designed for talks, educational demos and videos.
 
-![Swarm Studio Presentation Mode during a run: the Coordinator, Researcher and Writer are running while the Reviewer waits, animated routes connect agents to the Live Blackboard, and the board shows task, question, finding and completion messages with agent mentions.](https://raw.githubusercontent.com/elbruno/ElBruno.MAF.Swarm/main/docs/images/swarm-studio-presentation.png)
+![Presentation: the in-process Coordinator assigns research and opens a task on the shared Blackboard for the remote team.](https://elbruno.github.io/ElBruno.MAF.Swarm/assets/studio/distributed-presentation.webp)
 
 ### Developer Mode
 
 Developer Mode shows the agent graph around a central Blackboard, the live messages, tasks with their owners, an inspector for the selected agent or message, a per-agent execution activity timeline, and run telemetry.
 
-![Swarm Studio Developer Mode during a run: the agent graph with the Writer sending an artifact to the Reviewer through the central Blackboard, live Blackboard messages, a task list with owners, the Inspector showing the Writer's details, the execution activity timeline and the telemetry bar.](https://raw.githubusercontent.com/elbruno/ElBruno.MAF.Swarm/main/docs/images/swarm-studio-developer.png)
+Select an agent to see where it runs, its logical service, configured deployment and provider. The Coordinator runs in Web but still calls a cloud model. A deployment alias is not a model revision. **Copy trace ID** lets you match a traced run in Aspire without sharing a dashboard sign-in URL.
+
+![Developer: the Reviewer Inspector shows a remote service alongside the graph, tasks and timeline.](https://elbruno.github.io/ElBruno.MAF.Swarm/assets/studio/distributed-developer.webp)
 
 ### Run Swarm Studio
 

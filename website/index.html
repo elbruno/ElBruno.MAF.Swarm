@@ -227,7 +227,7 @@
           </div>
           <p class="simulation-disclaimer">Illustrative scripted events only. The real runtime supports live agents and emits its own public execution events.</p>
           <dialog class="result-dialog" id="result-dialog" aria-labelledby="result-title">
-            <h3 id="result-title">Approved HelloSwarm sample article</h3>
+            <h3 id="result-title">Illustrative article from the scripted simulation</h3>
             <p><strong>Objective:</strong> Create a short technical article about building AI applications with .NET.</p>
             <pre id="result-markdown"># Building AI applications with .NET
 
@@ -267,6 +267,7 @@ Use an offline chat client to test the flow before connecting to a model provide
           <div><h3>Turns follow events</h3><p>Relevant new messages and task changes can activate an agent. Addressing a message identifies a recipient; it is not itself proof that a turn ran.</p></div>
           <div><h3>Coordinator final output</h3><p>The Coordinator submits the Swarm's final output after tasks are complete. Agents can still collaborate directly before then.</p></div>
         </div>
+        <p>In the <a href="assets/blog/distributed-agent-swarm/one-board-four-services.webp">four-service sample</a>, Web owns the Coordinator, runtime and one in-memory Blackboard per execution. Researcher, Writer and Reviewer run in separate ASP.NET Core services. Web sends turns over the Responses API. Workers use authorized MCP tools to talk through the board without asking the Coordinator to relay every message.</p>
         <a class="inline-arrow" href="https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/docs/architecture.md">Read the complete architecture documentation <span aria-hidden="true">↗</span></a>
       </div>
     </section>
@@ -298,9 +299,21 @@ Console.WriteLine(result.Output);</code></pre>
             </div>
             <p class="code-note">In the released framework, you provide the Coordinator and worker agents. The snippet assumes compatible agents, a configured model provider, and tool calling support.</p>
           </article>
-          <article class="start-card"><p class="eyebrow">No credentials</p><h3>Try the offline sample</h3><p>Scripted chat responses exercise real Agent Framework tool flow without model inference.</p><div class="copy-line"><code>dotnet run --project .\samples\01-HelloSwarm\HelloSwarm.csproj</code><button class="copy-button" type="button" data-copy="dotnet run --project .\samples\01-HelloSwarm\HelloSwarm.csproj -c Release" aria-label="Copy HelloSwarm command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div><a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm">Open HelloSwarm source ↗</a></article>
-          <article class="start-card"><p class="eyebrow">Live inference</p><h3>Connect Microsoft Foundry</h3><p>Requires a Foundry project endpoint, deployment with Responses API function calling, Azure CLI sign-in and local User Secrets.</p><div class="copy-line"><code>az login</code><button class="copy-button" type="button" data-copy="az login" aria-label="Copy Azure CLI login command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div><div class="copy-line"><code>dotnet run --file .\setup.cs</code><button class="copy-button" type="button" data-copy="dotnet run --file .\\setup.cs" aria-label="Copy setup command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div><a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm">Open FoundrySwarm source ↗</a></article>
-          <article class="start-card"><p class="eyebrow">Visualize a run</p><h3>Add Swarm Studio</h3><p>Run the offline Blazor app with Aspire. The sample requires .NET 11, Aspire CLI and a trusted development certificate.</p><div class="copy-line"><code>aspire run</code><button class="copy-button" type="button" data-copy="aspire run" aria-label="Copy Aspire command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div><a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio">Open Swarm Studio source ↗</a></article>
+          <article class="start-card"><p class="eyebrow">Current source · 01</p><h3>Configure Microsoft Foundry</h3>
+            <p>Use an existing deployment with Responses and function calling. Setup saves the project endpoint, deployment and telemetry choice in ignored <code>appsettings.Local.json</code>. Only the optional Studio key goes into AppHost User Secrets, through a hidden prompt.</p>
+            <div class="copy-line"><code id="setup-command">dotnet .\setup.cs</code><button class="copy-button" type="button" data-copy-target="setup-command" aria-label="Copy setup command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div>
+            <a href="https://github.com/elbruno/ElBruno.MAF.Swarm#quick-start">Setup guide ↗</a>
+          </article>
+          <article class="start-card"><p class="eyebrow">Authentication · 02</p><h3>Choose how to sign in</h3>
+            <p>With no effective key, Studio uses AzureCliCredential and project Responses. Sign in if needed. A nonblank key selects resource Responses with no fallback on failure. Both console samples always use Azure CLI.</p>
+            <div class="copy-line"><code>az login</code><button class="copy-button" type="button" data-copy="az login" aria-label="Copy Azure CLI login command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div>
+            <a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#manage-the-optional-studio-key">Manage the optional Studio key ↗</a>
+          </article>
+          <article class="start-card"><p class="eyebrow">Visualize a run · 03</p><h3>Open Swarm Studio</h3>
+            <p>Use .NET 11, Aspire CLI and a trusted development certificate. Open <code>swarmstudio</code> from Aspire. Setup and startup make no model calls. Pressing Run uses your Azure resources and may incur charges.</p>
+            <div class="copy-line"><code>aspire run</code><button class="copy-button" type="button" data-copy="aspire run" aria-label="Copy Aspire command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div>
+            <a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio">Open Swarm Studio source ↗</a>
+          </article>
         </div>
         <p class="repository-root-note">Sample commands run from the repository root. See the <a href="https://github.com/elbruno/ElBruno.MAF.Swarm#quick-start">complete quick start and configuration guide</a>.</p>
       </div>
@@ -309,43 +322,61 @@ Console.WriteLine(result.Output);</code></pre>
     <section class="section" id="studio" aria-labelledby="studio-title">
       <div class="section-wrap studio-section">
         <div class="section-heading section-heading-row">
-          <div><p class="eyebrow">A real app, an offline scenario</p><h2 id="studio-title">See the runtime in Swarm Studio</h2></div>
-          <p>Swarm Studio is a Blazor app using reusable Dashboard components, hosted with Aspire. The released sample runs a scripted scenario, not live Foundry inference.</p>
+          <div><p class="eyebrow">Current source · Aspire and Blazor</p><h2 id="studio-title">Follow one run across services</h2></div>
+          <p>Swarm Studio uses the same reusable Dashboard in two places. Run agents in Web, or watch compatible applications from an independent read-only observer. Installing NuGet 0.1.0 does not enable monitoring.</p>
         </div>
         <div class="studio-layout">
           <div class="studio-copy">
             <div class="mode-switch" role="group" aria-label="Swarm Studio screenshot mode">
-              <button type="button" data-studio-mode="presentation" aria-pressed="true">Presentation Mode</button>
-              <button type="button" data-studio-mode="developer" aria-pressed="false">Developer Mode</button>
+              <button type="button" data-studio-mode="presentation" aria-pressed="true">Presentation</button>
+              <button type="button" data-studio-mode="developer" aria-pressed="false">Developer</button>
+              <button type="button" data-studio-mode="observer" aria-pressed="false">Observer</button>
+              <button type="button" data-studio-mode="multi" aria-pressed="false">Multi-Swarm</button>
             </div>
-            <p id="studio-description" aria-live="polite">Bee agents surround a large Live Blackboard. Follow active agents, animated message routes, tasks and public events in a view designed for demos.</p>
-            <ul class="studio-features"><li>Live Blackboard and agent activity</li><li>Task status and ownership</li><li>Execution timeline and telemetry</li><li>Presentation and Developer views</li></ul>
+            <p id="studio-description" aria-live="polite">Watch the in-process Coordinator open a task. The three remote agents use the same Blackboard to claim work, share findings and review drafts.</p>
+            <ul class="studio-features"><li>Playground: edit objectives and read the accepted result.</li><li>Developer: inspect an agent and copy the run trace ID to match it in Aspire.</li><li>Observer: choose an application and run. No model key or remote Run, Stop or Reset.</li></ul>
             <div class="copy-line"><code>aspire run</code><button class="copy-button" type="button" data-copy="aspire run" aria-label="Copy Aspire run command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div>
             <a class="inline-arrow" href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio">Launch instructions and source <span aria-hidden="true">↗</span></a>
           </div>
           <figure class="studio-visual">
             <button type="button" class="image-viewer-trigger" data-image-viewer aria-label="Enlarge Swarm Studio Presentation Mode screenshot">
-              <img id="studio-screenshot" src="assets/studio/swarm-studio-presentation.png" width="1920" height="1080" loading="lazy" alt="Swarm Studio Presentation Mode, with agents around the Blackboard and their live messages">
+              <img id="studio-screenshot" src="assets/studio/distributed-presentation.webp" width="1920" height="1080" loading="lazy" alt="Four agents around the Blackboard as the Coordinator opens a task">
               <span class="enlarge-label">Enlarge image <span aria-hidden="true">⤢</span></span>
             </button>
-            <figcaption id="studio-caption">Presentation Mode · scripted offline simulation on the actual Swarm runtime.</figcaption>
-            <button class="gif-load" id="load-studio-gif" type="button">Load animated walkthrough <span aria-hidden="true">▶</span></button>
-            <img class="studio-gif" id="studio-gif" alt="Animated Swarm Studio offline simulation" width="960" height="540" loading="lazy" hidden>
+            <figcaption id="studio-caption">Presentation · real Foundry run, deployment masked.</figcaption>
+            <button class="gif-load" id="load-studio-gif" type="button">Load earlier offline demo <span aria-hidden="true">▶</span></button>
+            <img class="studio-gif" id="studio-gif" alt="Earlier scripted Studio demo, not the current sample" width="960" height="540" loading="lazy" hidden>
           </figure>
         </div>
-        <div class="execution-types"><div><span class="execution-index">01</span><p><strong>This website</strong><br>A client-side scripted illustration. No .NET runtime or AI calls.</p></div><div><span class="execution-index">02</span><p><strong>Swarm Studio</strong><br>An offline scripted scenario running through the actual .NET Swarm runtime.</p></div><div><span class="execution-index">03</span><p><strong>FoundrySwarm</strong><br>A separate console sample that makes live model calls when configured and started.</p></div></div>
+        <div class="execution-types">
+          <div><span class="execution-index">01</span><p><strong>NuGet 0.1.0</strong><br>Core and the embedded Blazor Dashboard with Presentation and Developer views.</p></div>
+          <div><span class="execution-index">02</span><p><strong>Current source</strong><br>Adaptive layouts exercised with 1, 3, 4, 5, 10 and 20 agents. These are examples, not a capacity guarantee.</p></div>
+          <div><span class="execution-index">03</span><p><strong>Next steps</strong><br>Evaluate the embedded Dashboard changes for a future release. Monitoring remains a trusted local sample, not a production service.</p></div>
+        </div>
       </div>
     </section>
 
     <section class="section section-muted" id="samples" aria-labelledby="samples-title">
       <div class="section-wrap">
-        <div class="section-heading"><p class="eyebrow">Three ways to explore</p><h2 id="samples-title">Public samples</h2><p>All sample source is in the public repository. HelloSwarm and Swarm Studio are offline. FoundrySwarm requires a configured Microsoft Foundry deployment.</p></div>
+        <div class="section-heading"><p class="eyebrow">Three ways to explore</p><h2 id="samples-title">Public samples</h2><p>All three samples use real Foundry models. For a walkthrough without inference, try the <a href="#simulation">scripted browser simulation</a>.</p></div>
         <div class="sample-list">
-          <article class="sample-row"><span class="sample-number">01</span><div class="sample-name"><h3>HelloSwarm</h3><span>Offline · credentials not required</span></div><p>Scripted responses exercise real Agent Framework tools and Blackboard collaboration. Learn task assignment, claiming, direct messaging and review.</p><div class="sample-command"><code>dotnet run --project .\samples\01-HelloSwarm\HelloSwarm.csproj</code><button class="copy-button" type="button" data-copy="dotnet run --project .\\samples\\01-HelloSwarm\\HelloSwarm.csproj -c Release" aria-label="Copy HelloSwarm command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div><a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm" aria-label="HelloSwarm source on GitHub">Source ↗</a></article>
-          <article class="sample-row"><span class="sample-number">02</span><div class="sample-name"><h3>FoundrySwarm</h3><span>Live inference · Azure sign-in required</span></div><p>Four agents call a Microsoft Foundry deployment. Learn AzureCliCredential, project Responses API setup and per-agent usage reporting.</p><div class="sample-command"><code>dotnet run --project .\samples\02-FoundrySwarm\FoundrySwarm.csproj</code><button class="copy-button" type="button" data-copy="dotnet run --project .\\samples\\02-FoundrySwarm\\FoundrySwarm.csproj" aria-label="Copy FoundrySwarm command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div><a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm" aria-label="FoundrySwarm source on GitHub">Source ↗</a></article>
-          <article class="sample-row"><span class="sample-number">03</span><div class="sample-name"><h3>Swarm Studio</h3><span>Offline · Aspire CLI required</span></div><p>Blazor Dashboard components visualize the scripted HelloSwarm scenario, including agent activity, tasks, events and telemetry.</p><div class="sample-command"><code>aspire run</code><button class="copy-button" type="button" data-copy="aspire run" aria-label="Copy Swarm Studio command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div><a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio" aria-label="Swarm Studio source on GitHub">Source ↗</a></article>
+          <article class="sample-row"><span class="sample-number">01</span><div class="sample-name"><h3>HelloSwarm</h3><span>Live inference · Azure CLI</span></div>
+            <p>Start with three agents in one console app. Watch a Coordinator, Researcher and Writer share work on one Blackboard.</p>
+            <div class="sample-command"><code id="hello-command">dotnet run --project .\samples\01-HelloSwarm\HelloSwarm.csproj</code><button class="copy-button" type="button" data-copy-target="hello-command" aria-label="Copy HelloSwarm command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div>
+            <a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm" aria-label="HelloSwarm source on GitHub">Source ↗</a>
+          </article>
+          <article class="sample-row"><span class="sample-number">02</span><div class="sample-name"><h3>FoundrySwarm</h3><span>Live inference · Azure sign-in required</span></div>
+            <p>Four agents call a Microsoft Foundry deployment. Learn AzureCliCredential, project Responses API setup and per-agent usage reporting.</p>
+            <div class="sample-command"><code id="foundry-command">dotnet run --project .\samples\02-FoundrySwarm\FoundrySwarm.csproj</code><button class="copy-button" type="button" data-copy-target="foundry-command" aria-label="Copy FoundrySwarm command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div>
+            <a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm" aria-label="FoundrySwarm source on GitHub">Source ↗</a>
+          </article>
+          <article class="sample-row"><span class="sample-number">03</span><div class="sample-name"><h3>Swarm Studio</h3><span>Aspire · Azure CLI or API key</span></div>
+            <p>Follow a Coordinator and three distributed workers. A fifth process can observe authorized runs over HTTPS and Server-Sent Events.</p>
+            <div class="sample-command"><code>aspire run</code><button class="copy-button" type="button" data-copy="aspire run" aria-label="Copy Swarm Studio command"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg></button><span class="copy-feedback" aria-live="polite"></span></div>
+            <a href="https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio" aria-label="Swarm Studio source on GitHub">Source ↗</a>
+          </article>
         </div>
-        <p class="repository-root-note">Run commands from the repository root. Swarm Studio needs the .NET 11 SDK, Aspire CLI and a trusted development certificate. FoundrySwarm needs a project endpoint and deployment configured with <code>dotnet run --file .\setup.cs</code>.</p>
+        <p class="repository-root-note">Run <code>dotnet .\setup.cs</code> from the repository root first. Console commands start inference immediately when configured. Studio waits for Run.</p>
       </div>
     </section>
 

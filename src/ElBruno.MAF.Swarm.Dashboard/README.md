@@ -35,7 +35,7 @@ Import `ElBruno.MAF.Swarm.Dashboard` and `ElBruno.MAF.Swarm.Dashboard.Components
 <SwarmStudioDashboard Scenario="MyScenario.Definition" />
 ```
 
-Supply a `SwarmStudioScenario` with a default objective, agent profiles, and a run delegate that passes `request.Objective`, `request.OnEvent` and `request.CancellationToken` to `Swarm.RunAsync`. Set an optional avatar URL per profile, or use `SwarmDashboardImages` for the bundled bee avatars. The component imports its own JavaScript. No assets need to be copied into the host.
+Supply a `SwarmStudioScenario` with a default objective, agent profiles and a run delegate. In 0.1.0 pass your scenario objective, `request.OnEvent` and `request.CancellationToken` to `Swarm.RunAsync`. Current source adds `request.Objective` for editable prompts. Set an optional avatar URL per profile, or use `SwarmDashboardImages` for the bundled bee avatars. The component imports its own JavaScript. No assets need to be copied into the host.
 
 See the [Swarm Studio host](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) for a complete example. Runs are scoped to a browser circuit and are not persisted. Aspire and a model provider are optional host choices, not Dashboard dependencies.
 
@@ -45,7 +45,24 @@ The roster comes from the scenario and runtime events. Playground and Presentati
 
 Select a card, graph node or list entry with a click or with Tab and Enter or Space. Switch to Developer to inspect a selection, including the full name if a label is shortened. Agent IDs match without regard to case. An unknown owner is shown separately from an unclaimed task. Missing or broken avatars use the bundled bee.
 
-These changes are not in 0.1.0. The layout has been exercised with teams of 1, 3, 4, 5, 10 and 20. This is not a capacity guarantee. All views still share the host's embedded session.
+These changes are not in 0.1.0. The layout has been exercised with teams of 1, 3, 4, 5, 10 and 20. This is not a capacity guarantee.
+
+## Describe execution and observe a run (current source)
+
+Existing profiles need no changes. To show where an agent runs, provide approved display labels:
+
+```csharp
+var analyst = new SwarmAgentProfile("analyst", "Analyst", "Summarizes findings.")
+{
+    Execution = new(SwarmExecutionOrigin.RemoteService, "analysis", "summary-small", "Team model")
+};
+```
+
+`InProcess`, `RemoteService` and `ExternalAgent` are relative to the runtime. Omit `Execution` or use `Unknown` when locality is not known. Model location is independent. A deployment alias is not a model revision. The Inspector shows details; cards show only known origins.
+
+If your host has the actual run activity, pass its `ActivityTraceId` to `request.ReportTraceId?.Invoke(...)`. The Inspector can copy the first nonzero ID for that run. No dashboard URL, credentials or tracing SDK are needed.
+
+For read-only rendering, pass `ObservedState` and optionally `ObserverStatus` instead of `Scenario`. The same components display host-supplied state without a run delegate or execution controls. Guard nullable `Scenario` on the component and `SwarmDashboardState` when reading observed data. The [sample observer](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#independent-observer) handles authorization, selection and transport outside the library.
 
 ## Offer Playground templates
 

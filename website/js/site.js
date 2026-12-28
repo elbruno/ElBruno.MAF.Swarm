@@ -115,16 +115,28 @@
 
   const descriptions = {
     presentation: {
-      src: "assets/studio/swarm-studio-presentation.png",
-      alt: "Swarm Studio Presentation Mode, with agents around the Blackboard and their live messages",
-      caption: "Presentation Mode · scripted offline simulation on the actual Swarm runtime.",
-      description: "Bee agents surround a large Live Blackboard. Follow active agents, animated message routes, tasks and public events in a view designed for demos."
+      src: "assets/studio/distributed-presentation.webp",
+      alt: "Four agents around the Blackboard as the Coordinator opens a task",
+      caption: "Presentation · real Foundry run, deployment masked.",
+      description: "Watch the in-process Coordinator open a task. The three remote agents use the same Blackboard to claim work, share findings and review drafts."
     },
     developer: {
-      src: "assets/studio/swarm-studio-developer.png",
-      alt: "Swarm Studio Developer Mode, with the agent graph, Blackboard messages, owned tasks, inspector, timeline and telemetry",
-      caption: "Developer Mode · public runtime events, task owners, inspector, timeline and telemetry.",
-      description: "Inspect the agent graph, Blackboard messages, task ownership, an agent or message inspector, execution activity and run telemetry."
+      src: "assets/studio/distributed-developer.webp",
+      alt: "Reviewer Inspector showing remote execution, service and provider beside the live timeline",
+      caption: "Developer · real Foundry run, deployment and trace ID masked.",
+      description: "Select an agent to see where it runs, its service and its configured model alias. An in-process agent can still call a cloud model. A deployment name is not a model revision."
+    },
+    observer: {
+      src: "assets/studio/distributed-observer.webp",
+      alt: "Independent read-only observer following the Coordinator in the same run",
+      caption: "Observer · same real execution, identifiers and deployment masked.",
+      description: "A separate viewer follows authorized state over HTTPS and Server-Sent Events. Text is withheld by default and was approved for this example. Disconnecting the viewer leaves the run alone."
+    },
+    multi: {
+      src: "assets/studio/distributed-multi-swarm.webp",
+      alt: "Application and run selectors above ten synthetic agents in the offline demonstration",
+      caption: "Multi-Swarm · deterministic offline demonstration. Synthetic metrics, no inference.",
+      description: "Choose a configured producer, then select a retained run. Each producer keeps up to four projections in memory. Switching replaces the roster, metadata and trace. A stale warning marks interrupted updates."
     }
   };
   const screenshot = document.querySelector("#studio-screenshot");
@@ -136,7 +148,7 @@
       if (!mode || !screenshot) return;
       screenshot.src = mode.src;
       screenshot.alt = mode.alt;
-      document.querySelector("[data-image-viewer]")?.setAttribute("aria-label", "Enlarge Swarm Studio " + (button.dataset.studioMode === "developer" ? "Developer" : "Presentation") + " Mode screenshot");
+      document.querySelector("[data-image-viewer]")?.setAttribute("aria-label", `Enlarge Swarm Studio ${button.textContent} screenshot`);
       studioDescription.textContent = mode.description;
       studioCaption.textContent = mode.caption;
       document.querySelectorAll("[data-studio-mode]").forEach((choice) =>

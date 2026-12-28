@@ -44,6 +44,8 @@ internal sealed class MonitorReader(string application = MonitorContract.Default
             MaxResponseContentBufferSize = 4096
         };
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        // A fresh catalog request must not reuse a connection involved in a cancelled stream switch.
+        client.DefaultRequestHeaders.ConnectionClose = true;
         return client;
     }
 

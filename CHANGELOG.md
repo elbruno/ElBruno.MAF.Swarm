@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.2.0 (candidate, not published)
+
+- Core: run and turn activities correlate execution with host traces without adding a model provider dependency.
+- The packages still target .NET 10 and .NET 11. Distributed workers, the monitoring feed, and the independent observer remain Studio sample code.
+
 - Dashboard: optional `SwarmAgentProfile.Execution` describes origin, service, deployment alias and provider. Playground and Presentation show the origin. Developer adds Inspector details and **Copy trace ID** when a host reports the run trace via `SwarmRunRequest.ReportTraceId`. Existing constructors still work.
 - Studio shares the existing run trace and approved labels through optional V1 snapshot fields. Deployment export requires separate approval. The observer distinguishes live, final and stale views without changing the V2 catalog or adding remote controls.
 - Multi-Swarm Studio: the sample observer can select configured applications and active or recent runs. Each producer retains up to four in-memory projections. Independent credentials, pinned HTTPS origins and per-viewer selection isolate streams. The versioned catalog reuses the V1 event stream. No remote execution controls, new packages or library API changes in this extension.

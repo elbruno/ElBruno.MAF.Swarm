@@ -1,6 +1,6 @@
 # ElBruno.MAF.Swarm.Dashboard
 
-A reusable Blazor Razor Class Library that visualizes public `SwarmEvent` values from [ElBruno.MAF.Swarm](https://github.com/elbruno/ElBruno.MAF.Swarm). It shows the shared Blackboard, agent activity, work ownership, and final output in Presentation and Developer modes.
+A reusable Blazor Razor Class Library that visualizes public `SwarmEvent` values from [ElBruno.MAF.Swarm](https://github.com/elbruno/ElBruno.MAF.Swarm). It shows the shared Blackboard, agent activity, work ownership, and final output. This guide describes 0.2.0, an unpublished candidate. The NuGet installation example uses the published 0.1.0; the 0.2.0 examples require the candidate package pair or a source build.
 
 ## Installation
 
@@ -35,11 +35,11 @@ Import `ElBruno.MAF.Swarm.Dashboard` and `ElBruno.MAF.Swarm.Dashboard.Components
 <SwarmStudioDashboard Scenario="MyScenario.Definition" />
 ```
 
-Supply a `SwarmStudioScenario` with a default objective, agent profiles and a run delegate. In 0.1.0 pass your scenario objective, `request.OnEvent` and `request.CancellationToken` to `Swarm.RunAsync`. Current source adds `request.Objective` for editable prompts. Set an optional avatar URL per profile, or use `SwarmDashboardImages` for the bundled bee avatars. The component imports its own JavaScript. No assets need to be copied into the host.
+Supply a `SwarmStudioScenario` with a default objective, agent profiles and a run delegate. Pass `request.Objective`, `request.OnEvent` and `request.CancellationToken` to `Swarm.RunAsync`; on 0.1.0 pass the original scenario objective instead of `request.Objective`. Set an optional avatar URL per profile, or use `SwarmDashboardImages` for the bundled bee avatars. The component imports its own JavaScript. No assets need to be copied into the host.
 
 See the [Swarm Studio host](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) for a complete example. Runs are scoped to a browser circuit and are not persisted. Aspire and a model provider are optional host choices, not Dashboard dependencies.
 
-## Working with larger teams (current source)
+## Working with larger teams
 
 The roster comes from the scenario and runtime events. Playground and Presentation wrap or scroll the team so you can still reach the Blackboard and controls. Developer switches from the two-column graph to a scrollable list when the drawing would be too tall or the panel too small. The list marks who published the latest message and who it addressed. The timeline scrolls separately.
 
@@ -47,7 +47,7 @@ Select a card, graph node or list entry with a click or with Tab and Enter or Sp
 
 These changes are not in 0.1.0. The layout has been exercised with teams of 1, 3, 4, 5, 10 and 20. This is not a capacity guarantee.
 
-## Describe execution and observe a run (current source)
+## Describe execution and observe a run
 
 Existing profiles need no changes. To show where an agent runs, provide approved display labels:
 
@@ -66,7 +66,7 @@ For read-only rendering, pass `ObservedState` and optionally `ObserverStatus` in
 
 ## Offer Playground templates
 
-The current source adds the following optional parameters; they are not in the published 0.1.0 package. Every objective is editable: `Templates` are starting points, **Custom** starts blank, and **Restore template** brings back the original text. The scenario's single `RunAsync` delegate runs whichever objective the user submits. `Provider` is display metadata for the toolbar; while it has `SetupSteps`, Run is disabled and the steps are shown with copy buttons. The same session drives Playground (objectives and results), Presentation (agents and Blackboard), and Developer (messages, tasks, inspector and timeline).
+In 0.2.0, every objective is editable: `Templates` are starting points, **Custom** starts blank, and **Restore template** brings back the original text. The scenario's single `RunAsync` delegate runs whichever objective the user submits. `Provider` is display metadata for the toolbar; while it has `SetupSteps`, Run is disabled and the steps are shown with copy buttons. The same session drives Playground (objectives and results), Presentation (agents and Blackboard), and Developer (messages, tasks, inspector and timeline).
 
 ```razor
 <SwarmStudioDashboard Scenario="Scenario" Templates="Templates" Provider="Provider" />
@@ -86,7 +86,7 @@ The current source adds the following optional parameters; they are not in the p
 
 Without `Templates`, Playground offers the scenario's objective. When a host only passes `Scenario`, the Dashboard opens in Presentation (or Developer with `StartInDeveloperMode`), as in 0.1.0. The obsolete `IsSimulation`, `ObjectiveNote`, `Options` and `SwarmRunOptions` members from 0.1.0 still compile but are ignored; `SwarmStudioSession.Start(option)` still forwards its option to your delegate.
 
-## Report execution metrics (source only)
+## Report execution metrics
 
 Sanitize events, errors and diagnostics before handing them to the Dashboard. The Dashboard neither constructs providers nor acquires credentials. The host can optionally call `request.ReportModelMetrics` with an agent name and cumulative `SwarmModelMetrics` snapshot; each snapshot replaces the previous one for that agent. Use null for missing token counts rather than estimating them.
 
@@ -100,7 +100,7 @@ request.ReportModelMetrics?.Invoke("writer", new(calls, input, output, total, mo
 });
 ```
 
-## Themes and sensitive telemetry indicator (source only)
+## Themes and sensitive telemetry indicator
 
 The Dashboard supports Light, Dark and System themes with a toolbar selector. `DefaultTheme` sets the theme used until the user picks one; it defaults to `Dark`, so existing hosts look the same. The user's choice is stored in browser `localStorage` under `elbruno.maf.swarm.dashboard.theme`. System follows the operating system preference through CSS.
 

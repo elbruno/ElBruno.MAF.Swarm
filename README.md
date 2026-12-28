@@ -30,6 +30,8 @@ A **Swarm** is a group of agents working toward a shared goal, inspired by [Goog
 
 Core schedules registered agents in one process with per-agent sessions and ordered events. The current Studio **source sample** can delegate turns across processes. Installing the 0.1.0 packages gives you the runtime and reusable Blazor components, not distributed hosting, remote monitoring or the new execution metadata.
 
+The source tree builds the unpublished 0.2.0 candidate. It adds Core tracing and the Dashboard features listed in the [changelog](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/CHANGELOG.md#020-candidate-not-published), not the Studio sample's hosting or monitoring services. The NuGet installation examples below still target the published version.
+
 ```mermaid
 flowchart LR
     App[Application] -->|Objective| Runtime[Swarm scheduler]

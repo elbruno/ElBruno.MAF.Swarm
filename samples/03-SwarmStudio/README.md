@@ -56,7 +56,7 @@ Telemetry distinguishes Swarm turns, Blackboard tool invocations and logical mod
 
 ## Where an agent runs
 
-Playground and Presentation show the host-supplied origin. In Developer, select an agent to see its service, deployment, provider and usage. The Coordinator runs **in-process** in `swarmstudio`. Researcher, Writer and Reviewer run in **remote services** `researcher`, `writer` and `reviewer`. All four call Microsoft Foundry. Agent location does not describe model location, and the configured deployment is not proof of a model revision.
+Playground and Presentation show the host-supplied origin. In Developer, select an agent to see its service, deployment, provider and usage. The Coordinator runs **in-process** in `swarmstudio`. Researcher, Writer and Reviewer run in separate services `researcher`, `writer` and `reviewer`, either as local .NET processes or, when explicitly enabled, Linux containers. All four call Microsoft Foundry. Agent location does not describe model location, and the configured deployment is not proof of a model revision.
 
 When tracing is active, use **Copy trace ID** in the Inspector. Open **Traces** in your own Aspire dashboard and match the ID of the `Swarm run` activity. It is not the run GUID or the observer's HTTP trace. There's no generated dashboard link or login URL. Without a matching activity the action is absent.
 
@@ -102,6 +102,40 @@ To build and inspect the same image without Aspire:
 docker build -t swarmstudio-writer:local -f .\samples\03-SwarmStudio\SwarmStudio.Writer\Dockerfile .
 docker image inspect swarmstudio-writer:local --format '{{.Id}} {{.Size}} {{.Config.User}}'
 ```
+
+## Run all three workers in local Linux containers
+
+The default keeps all workers as local .NET processes. `WriterHosting=Container` remains the compatible Writer-only option above. To run Researcher, Writer and Reviewer in three distinct Linux containers, set `WorkersHosting=Container` instead; do not set `WriterHosting` at the same time. Web keeps the Swarm runtime and the single authoritative in-memory Blackboard, and Observer remains local. This is still a local Aspire topology, not a Foundry Hosted Agent deployment.
+
+Use Docker Desktop in Linux mode and a trusted, exportable development certificate. Each worker uses the same restricted build context and a role-specific image. At runtime, each receives its own service identity, Foundry configuration, read-only certificate mount, and OTLP endpoint. Its HTTPS callback is pinned to Web's configured HTTPS MCP origin and continues to use the existing per-turn capability. No worker receives monitor credentials.
+
+From the repository root in a fresh PowerShell 7 terminal:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+dotnet dev-certs https --check --trust
+$certs = [IO.Directory]::CreateTempSubdirectory('studio-workers-').FullName
+$env:WorkersHosting = 'Container'
+$env:WorkerCertificateDirectory = $certs
+$env:Parameters__workerCertificatePassword = [Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+try {
+    $pfx = Join-Path $certs 'worker.pfx'
+    dotnet dev-certs https -ep $pfx -p $env:Parameters__workerCertificatePassword
+    $cert = [Security.Cryptography.X509Certificates.X509CertificateLoader]::LoadPkcs12FromFile(
+        $pfx, $env:Parameters__workerCertificatePassword,
+        [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
+    try { [IO.File]::WriteAllText((Join-Path $certs 'host.pem'), $cert.ExportCertificatePem()) }
+    finally { $cert.Dispose() }
+    aspire run
+}
+finally {
+    Remove-Item Env:\WorkersHosting, Env:\WorkerCertificateDirectory, Env:\Parameters__workerCertificatePassword
+    Remove-Item -LiteralPath $certs -Recurse -Force
+}
+```
+
+Stop with Ctrl+C, or use `aspire stop` from another terminal before removing the temporary certificate. Do not mount an Azure CLI cache. For real inference, the workers need the same runtime model configuration as their process-mode counterparts; certificate and model credentials are runtime inputs and never build arguments. `WorkerCertificateDirectory` and `Parameters__workerCertificatePassword` are separate from the legacy Writer-only settings.
 
 ## Independent observer
 

@@ -37,11 +37,15 @@ public static class SwarmWorker
 
         builder.Services.AddStudioObservability();
         Uri? containerBlackboard = null;
-        if (name == "writer" && bool.TryParse(builder.Configuration["SwarmStudio:WriterContainer"], out var container) && container)
+        var allWorkersContainer = bool.TryParse(builder.Configuration["SwarmStudio:ContainerWorker"], out var configuredContainer) && configuredContainer;
+        var legacyWriterContainer = name == "writer" &&
+            bool.TryParse(builder.Configuration["SwarmStudio:WriterContainer"], out var configuredWriterContainer) &&
+            configuredWriterContainer;
+        if (allWorkersContainer || legacyWriterContainer)
         {
             if (!Uri.TryCreate(builder.Configuration["services:swarmstudio:https:0"], UriKind.Absolute, out containerBlackboard))
             {
-                throw new InvalidOperationException("Container Writer requires an Aspire HTTPS reference to Web.");
+                throw new InvalidOperationException("A container worker requires an Aspire HTTPS reference to Web.");
             }
         }
 

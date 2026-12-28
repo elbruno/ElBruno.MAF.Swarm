@@ -23,8 +23,13 @@ var configuredMonitorToken = builder.Configuration["Parameters:monitorToken"];
 foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(name =>
     name.StartsWith("Monitor__", StringComparison.OrdinalIgnoreCase) ||
     name.StartsWith("Foundry__", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("WorkersHosting", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("WriterHosting", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("WorkerCertificateDirectory", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("WriterCertificateDirectory", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("Parameters__foundryApiKey", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("Parameters__writerCertificatePassword", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Parameters__workerCertificatePassword", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("Parameters__monitorToken", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("Parameters__observerPassword", StringComparison.OrdinalIgnoreCase)))
 {
@@ -79,45 +84,108 @@ if (builder.ExecutionContext.IsRunMode)
         .WithEnvironment("Monitor__ViewerPassword", viewer);
 }
 
-ConfigureWorker(builder.AddDotnetProject("researcher", "../SwarmStudio.Researcher/SwarmStudio.Researcher.csproj")
-    .WithHttpsEndpoint(name: "https"));
-switch (builder.Configuration["WriterHosting"] ?? "Process")
+var allWorkersHosting = builder.Configuration["WorkersHosting"];
+var writerHosting = builder.Configuration["WriterHosting"];
+if (allWorkersHosting is not null && writerHosting is not null)
 {
-    case "Process":
-        ConfigureWorker(builder.AddDotnetProject("writer", "../SwarmStudio.Writer/SwarmStudio.Writer.csproj")
-            .WithHttpsEndpoint(name: "https"));
-        break;
-    case "Container" when builder.ExecutionContext.IsRunMode:
-        var certificateDirectory = builder.Configuration["WriterCertificateDirectory"];
-        if (string.IsNullOrWhiteSpace(certificateDirectory) || !Path.IsPathFullyQualified(certificateDirectory) ||
-            !File.Exists(Path.Combine(certificateDirectory, "writer.pfx")) ||
-            !File.Exists(Path.Combine(certificateDirectory, "host.pem")) ||
-            string.IsNullOrWhiteSpace(builder.Configuration["Parameters:writerCertificatePassword"]))
-        {
-            throw new InvalidOperationException("Container Writer requires an absolute WriterCertificateDirectory with writer.pfx and host.pem, and Parameters:writerCertificatePassword.");
-        }
-
-        var certificatePassword = builder.AddParameterFromConfiguration("writerCertificatePassword",
-            "Parameters:writerCertificatePassword", secret: true);
-        ConfigureWorker(builder.AddDockerfile("writer", "../../..", "samples/03-SwarmStudio/SwarmStudio.Writer/Dockerfile")
-            .WithHttpsEndpoint(targetPort: 8443, name: "https")
-            .WithOtlpExporter()
-            .WithEnvironment("ASPNETCORE_URLS", "https://+:8443")
-            .WithEnvironment("SwarmStudio__WriterContainer", "true")
-            .WithBindMount(certificateDirectory, "/certs", isReadOnly: true)
-            .WithEnvironment("ASPNETCORE_Kestrel__Certificates__Default__Path", "/certs/writer.pfx")
-            .WithEnvironment("ASPNETCORE_Kestrel__Certificates__Default__Password", certificatePassword)
-            .WithEnvironment("SSL_CERT_DIR", "/certs:/etc/ssl/certs")
-            .WithEnvironment("SSL_CERT_FILE", "/certs/host.pem"));
-        break;
-    default:
-        throw new InvalidOperationException("WriterHosting must be Process or Container (local run only).");
+    throw new InvalidOperationException("WorkersHosting and WriterHosting cannot both be set. Use WorkersHosting for all three workers, or WriterHosting for the legacy Writer-only mode.");
 }
-ConfigureWorker(builder.AddDotnetProject("reviewer", "../SwarmStudio.Reviewer/SwarmStudio.Reviewer.csproj")
-    .WithHttpsEndpoint(name: "https"));
+
+if (allWorkersHosting is not null)
+{
+    switch (allWorkersHosting)
+    {
+        case "Process":
+            AddProcessWorker("researcher");
+            AddProcessWorker("writer");
+            AddProcessWorker("reviewer");
+            break;
+        case "Container" when builder.ExecutionContext.IsRunMode:
+            var certificateDirectory = builder.Configuration["WorkerCertificateDirectory"];
+            if (string.IsNullOrWhiteSpace(certificateDirectory) || !Path.IsPathFullyQualified(certificateDirectory) ||
+                !File.Exists(Path.Combine(certificateDirectory, "worker.pfx")) ||
+                !File.Exists(Path.Combine(certificateDirectory, "host.pem")) ||
+                string.IsNullOrWhiteSpace(builder.Configuration["Parameters:workerCertificatePassword"]))
+            {
+                throw new InvalidOperationException("Container workers require an absolute WorkerCertificateDirectory with worker.pfx and host.pem, and Parameters:workerCertificatePassword.");
+            }
+
+            var certificatePassword = builder.AddParameterFromConfiguration("workerCertificatePassword",
+                "Parameters:workerCertificatePassword", secret: true);
+            foreach (var name in new[] { "researcher", "writer", "reviewer" })
+            {
+                AddContainerWorker(name, certificateDirectory, certificatePassword);
+            }
+            break;
+        default:
+            throw new InvalidOperationException("WorkersHosting must be Process or Container (local run only).");
+    }
+}
+else
+{
+    AddProcessWorker("researcher");
+    switch (writerHosting ?? "Process")
+    {
+        case "Process":
+            AddProcessWorker("writer");
+            break;
+        case "Container" when builder.ExecutionContext.IsRunMode:
+            var certificateDirectory = builder.Configuration["WriterCertificateDirectory"];
+            if (string.IsNullOrWhiteSpace(certificateDirectory) || !Path.IsPathFullyQualified(certificateDirectory) ||
+                !File.Exists(Path.Combine(certificateDirectory, "writer.pfx")) ||
+                !File.Exists(Path.Combine(certificateDirectory, "host.pem")) ||
+                string.IsNullOrWhiteSpace(builder.Configuration["Parameters:writerCertificatePassword"]))
+            {
+                throw new InvalidOperationException("Container Writer requires an absolute WriterCertificateDirectory with writer.pfx and host.pem, and Parameters:writerCertificatePassword.");
+            }
+
+            var certificatePassword = builder.AddParameterFromConfiguration("writerCertificatePassword",
+                "Parameters:writerCertificatePassword", secret: true);
+            ConfigureWorker(builder.AddDockerfile("writer", "../../..", "samples/03-SwarmStudio/SwarmStudio.Writer/Dockerfile")
+                .WithHttpsEndpoint(targetPort: 8443, name: "https")
+                .WithOtlpExporter()
+                .WithEnvironment("ASPNETCORE_URLS", "https://+:8443")
+                .WithEnvironment("SwarmStudio__WriterContainer", "true")
+                .WithBindMount(certificateDirectory, "/certs", isReadOnly: true)
+                .WithEnvironment("ASPNETCORE_Kestrel__Certificates__Default__Path", "/certs/writer.pfx")
+                .WithEnvironment("ASPNETCORE_Kestrel__Certificates__Default__Password", certificatePassword)
+                .WithEnvironment("SSL_CERT_DIR", "/certs:/etc/ssl/certs")
+                .WithEnvironment("SSL_CERT_FILE", "/certs/host.pem"));
+            break;
+        default:
+            throw new InvalidOperationException("WriterHosting must be Process or Container (local run only).");
+    }
+    AddProcessWorker("reviewer");
+}
 ConfigureInference(studio);
 
 builder.Build().Run();
+
+void AddProcessWorker(string name)
+{
+    var project = name switch
+    {
+        "researcher" => "../SwarmStudio.Researcher/SwarmStudio.Researcher.csproj",
+        "writer" => "../SwarmStudio.Writer/SwarmStudio.Writer.csproj",
+        "reviewer" => "../SwarmStudio.Reviewer/SwarmStudio.Reviewer.csproj",
+        _ => throw new ArgumentOutOfRangeException(nameof(name))
+    };
+    ConfigureWorker(builder.AddDotnetProject(name, project).WithHttpsEndpoint(name: "https"));
+}
+
+void AddContainerWorker(string name, string certificateDirectory, IResourceBuilder<ParameterResource> certificatePassword)
+{
+    ConfigureWorker(builder.AddDockerfile(name, "../../..", $"samples/03-SwarmStudio/SwarmStudio.{char.ToUpperInvariant(name[0])}{name[1..]}/Dockerfile")
+        .WithHttpsEndpoint(targetPort: 8443, name: "https")
+        .WithOtlpExporter()
+        .WithEnvironment("ASPNETCORE_URLS", "https://+:8443")
+        .WithEnvironment("SwarmStudio__ContainerWorker", "true")
+        .WithBindMount(certificateDirectory, "/certs", isReadOnly: true)
+        .WithEnvironment("ASPNETCORE_Kestrel__Certificates__Default__Path", "/certs/worker.pfx")
+        .WithEnvironment("ASPNETCORE_Kestrel__Certificates__Default__Password", certificatePassword)
+        .WithEnvironment("SSL_CERT_DIR", "/certs:/etc/ssl/certs")
+        .WithEnvironment("SSL_CERT_FILE", "/certs/host.pem"));
+}
 
 void ConfigureWorker<T>(IResourceBuilder<T> worker)
     where T : class, IResourceWithEndpoints, IResourceWithEnvironment

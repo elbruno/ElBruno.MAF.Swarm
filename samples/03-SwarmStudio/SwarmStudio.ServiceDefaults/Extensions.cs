@@ -23,7 +23,7 @@ public static class Extensions
         if (containerBlackboard is not null &&
             containerBlackboard is not { Scheme: "https", Host: "aspire.dev.internal" or "host.docker.internal", UserInfo: "" })
         {
-            throw new InvalidOperationException("Container Writer requires an HTTPS Web reference on the local Aspire or Docker Desktop host.");
+            throw new InvalidOperationException("A container worker requires an HTTPS Web reference on the local Aspire or Docker Desktop host.");
         }
 
         builder.ConfigureOpenTelemetry(containerBlackboard);

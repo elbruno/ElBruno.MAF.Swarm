@@ -13,7 +13,7 @@
     <span class="sd-telemetry__item"><span>Tasks</span><strong>@State.CompletedTasks / @State.Tasks.Length</strong></span>
     <span class="sd-telemetry__item"><span>Tool calls</span><strong>@State.ToolInvocations</strong>@if (State.FailedToolInvocations > 0) {<em class="sd-text--failed">(@State.FailedToolInvocations failed)</em>}</span>
     <span class="sd-telemetry__item" title="Logical model calls; HTTP retries are not counted.">
-        <span>Model calls</span><strong>@(model?.Calls ?? State.ModelCalls)</strong>
+        <span>Model calls</span><strong>@(model is null && State.Scenario is null && State.ModelCalls == 0 ? "N/A" : (model?.Calls ?? State.ModelCalls).ToString())</strong>
     </span>
     @if (model is not null && usage is not null && (usage.Input ?? usage.Output ?? usage.Total) is not null)
     {

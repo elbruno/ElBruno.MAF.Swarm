@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="StudioObservability.cs" />
+    <Compile Include="..\Monitoring\MonitorContract.cs" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="ElBruno.MAF.Swarm.Tests" />

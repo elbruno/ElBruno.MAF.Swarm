@@ -5,6 +5,7 @@
   </Folder>
   <Folder Name="/samples/03-SwarmStudio/">
     <Project Path="samples/03-SwarmStudio/SwarmStudio.AppHost/SwarmStudio.AppHost.csproj" />
+    <Project Path="samples/03-SwarmStudio/SwarmStudio.Observer/SwarmStudio.Observer.csproj" />
     <Project Path="samples/03-SwarmStudio/SwarmStudio.ServiceDefaults/SwarmStudio.ServiceDefaults.csproj" />
     <Project Path="samples/03-SwarmStudio/SwarmStudio.Web/SwarmStudio.Web.csproj" />
     <Project Path="samples/03-SwarmStudio/SwarmStudio.WorkerDefaults/SwarmStudio.WorkerDefaults.csproj" />

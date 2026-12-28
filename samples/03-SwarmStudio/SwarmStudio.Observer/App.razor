@@ -1,0 +1,23 @@
+@page "/"
+@using Microsoft.AspNetCore.Components.Web
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <base href="/" />
+    <title>Swarm Studio Observer</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="@Assets["_content/ElBruno.MAF.Swarm.Dashboard/swarm-dashboard.css"]" />
+    <style>
+        body { margin: 0; font: 1rem system-ui; }
+        .waiting { padding: 2rem; }
+        .connection { display: flex; flex-wrap: wrap; gap: .5rem; font-size: .85rem; overflow-wrap: anywhere; }
+        .connection button { cursor: pointer; background: transparent; border: 1px solid; border-radius: .3rem; }
+    </style>
+</head>
+<body>
+    <Viewer @rendermode="new InteractiveServerRenderMode(prerender: false)" />
+    <script src="@Assets["_framework/blazor.web.js"]"></script>
+</body>
+</html>

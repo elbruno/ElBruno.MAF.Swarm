@@ -1,4 +1,5 @@
 // Swarm Studio AppHost: launches the Blazor dashboard with the Aspire dashboard for logs, traces, metrics and health.
+using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 
@@ -16,6 +17,13 @@ catch (Exception error) when (error is InvalidDataException or IOException or Un
     throw new InvalidDataException("Could not read the repository-root appsettings.Local.json. Check that it is readable and contains valid JSON.", error);
 }
 settings.AddEnvironmentVariables();
+// Both configuration providers have read their overrides. Do not let child processes
+// inherit AppHost inputs outside the explicit per-resource bindings below.
+foreach (var name in new[] { "Parameters__foundryApiKey", "Parameters__observerPassword", "Foundry__ApiKey",
+    "Foundry__Endpoint", "Foundry__Deployment", "Monitor__ApprovedObjectiveHash", "Monitor__Token", "Monitor__ViewerPassword" })
+{
+    Environment.SetEnvironmentVariable(name, null, EnvironmentVariableTarget.Process);
+}
 if (settings["Observability:EnableSensitiveData"] is { } sensitiveSetting &&
     !bool.TryParse(sensitiveSetting, out _))
 {
@@ -32,6 +40,25 @@ if (builder.ExecutionContext.IsRunMode)
 var studio = builder.AddDotnetProject("swarmstudio", "../SwarmStudio.Web/SwarmStudio.Web.csproj", options => options.LaunchProfileName = "https")
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/health");
+
+if (builder.ExecutionContext.IsRunMode)
+{
+    var monitor = builder.AddParameter("monitorToken", Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), secret: true);
+    var viewer = builder.AddParameterFromConfiguration("observerPassword", "Parameters:observerPassword", secret: true);
+    viewer.AsOptional();
+    studio.WithEnvironment("Monitor__Token", monitor);
+    if (builder.Configuration["Monitor:ApprovedObjectiveHash"] is { } hash)
+    {
+        studio.WithEnvironment("Monitor__ApprovedObjectiveHash", hash);
+    }
+    builder.AddDotnetProject("observer", "../SwarmStudio.Observer/SwarmStudio.Observer.csproj")
+        .WithEnvironment("ASPNETCORE_ENVIRONMENT", "Development")
+        .WithHttpsEndpoint(name: "https")
+        .WithHttpHealthCheck("/readiness")
+        .WithEnvironment("Monitor__Origin", studio.GetEndpoint("https"))
+        .WithEnvironment("Monitor__Token", monitor)
+        .WithEnvironment("Monitor__ViewerPassword", viewer);
+}
 
 var workers = new[]
 {
@@ -53,6 +80,11 @@ foreach (var worker in workers)
 foreach (var service in workers.Prepend(studio))
 {
     service.WithEnvironment("Foundry__ApiKey", foundryApiKey);
+    const string capture = "OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT";
+    if (bool.TryParse(builder.Configuration[capture], out var enabled) && !enabled)
+    {
+        service.WithEnvironment(capture, "false");
+    }
     foreach (var key in new[] { "Foundry:Endpoint", "Foundry:Deployment", "Observability:EnableSensitiveData" })
     {
         if (settings[key] is { } value)

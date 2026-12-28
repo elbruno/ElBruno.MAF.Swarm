@@ -16,7 +16,7 @@
     }
     else
     {
-        <span class="sd-muted">No final output was accepted.</span>
+        <span class="sd-muted">@(State.OutputWithheld ? "Final output withheld." : "No final output was accepted.")</span>
     }
 </section>
 

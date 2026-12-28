@@ -1,0 +1,78 @@
+@using ElBruno.MAF.Swarm.Dashboard
+@using ElBruno.MAF.Swarm.Dashboard.Components
+@using Microsoft.AspNetCore.Components.Web
+@using SwarmStudio.Monitoring
+@implements IAsyncDisposable
+@inject HttpClient Client
+
+@if (_view.State is { } state)
+{
+    <SwarmStudioDashboard ObservedState="state" Title="Swarm Studio Observer" DefaultTheme="SwarmDashboardTheme.Light">
+        <ObserverStatus>
+            <div class="connection" data-sequence="@_view.Sequence">
+                <strong role="status">@_view.Connection</strong>
+                <span>@MonitorContract.Application | Read only | Run @_view.RunId</span>
+                <time>Observed @_view.ObservedAt?.ToString("HH:mm:ss 'UTC'")</time>
+                <button type="button" disabled="@_changing" @onclick="ToggleAsync">@(_detached ? "Reconnect" : "Disconnect")</button>
+            </div>
+        </ObserverStatus>
+    </SwarmStudioDashboard>
+}
+else
+{
+    <main class="waiting">
+        <h1>@MonitorContract.Application Observer</h1>
+        <p role="status">@_view.Connection</p>
+        <p>Read only. Start an execution in the producer. Reload to attach to its latest run.</p>
+    </main>
+}
+
+@code {
+    private readonly MonitorReader _reader = new();
+    private Observation _view = new("Connecting");
+    private CancellationTokenSource _stop = new();
+    private Task _watch = Task.CompletedTask;
+    private bool _detached;
+    private bool _changing;
+
+    protected override void OnInitialized() => _watch = WatchAsync(_stop.Token);
+
+    private async Task WatchAsync(CancellationToken token)
+    {
+        try
+        {
+            await _reader.WatchAsync(Client, view => InvokeAsync(() =>
+            {
+                _view = view;
+                StateHasChanged();
+            }), token);
+        }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { }
+    }
+
+    private async Task ToggleAsync()
+    {
+        if (!_detached)
+        {
+            _changing = true;
+            await _stop.CancelAsync();
+            await _watch;
+            _view = _view with { Connection = "Disconnected, stale" };
+            _detached = true;
+            _changing = false;
+            return;
+        }
+        _stop.Dispose();
+        _stop = new();
+        _detached = false;
+        _view = _view with { Connection = "Reconnecting" };
+        _watch = WatchAsync(_stop.Token);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await _stop.CancelAsync();
+        await _watch;
+        _stop.Dispose();
+    }
+}

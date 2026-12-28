@@ -25,7 +25,8 @@ public sealed record SwarmActivitySpan(string Agent, int Turn, DateTimeOffset St
 /// </summary>
 public sealed record SwarmDashboardState
 {
-    public required SwarmStudioScenario Scenario { get; init; }
+    /// <summary>Local execution details. A read-only projection has no scenario or execution delegate.</summary>
+    public SwarmStudioScenario? Scenario { get; init; }
     public SwarmStudioPhase Phase { get; init; }
     public Guid? RunId { get; init; }
     public string? Option { get; init; }
@@ -45,7 +46,7 @@ public sealed record SwarmDashboardState
     /// <summary>The provider shown when the run started, if the host supplied one.</summary>
     public SwarmProviderInfo? Provider { get; init; }
 
-    internal SwarmDashboardState WithModelMetrics(string name, SwarmModelMetrics metrics) =>
+    public SwarmDashboardState WithModelMetrics(string name, SwarmModelMetrics metrics) =>
         UpdateAgent(name, agent => agent with { ModelMetrics = metrics });
 
     internal SwarmModelMetrics AggregateModelMetrics()
@@ -84,6 +85,7 @@ public sealed record SwarmDashboardState
     };
 
     public bool IsActive => Phase is SwarmStudioPhase.Running or SwarmStudioPhase.Stopping;
+    internal bool OutputWithheld => Scenario is null && Status == SwarmRunStatus.Completed && Output is null;
     public int RunningAgents => Agents.Count(agent => agent.State == SwarmAgentState.Running);
     public int TotalTurns => Agents.Sum(agent => agent.Turns);
     public int CompletedTasks => Tasks.Count(task => task.State == SwarmTaskState.Completed);

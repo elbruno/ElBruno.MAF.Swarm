@@ -7,7 +7,7 @@ dotnet .\setup.cs
 aspire run
 ```
 
-Run both commands from the repository root. On a new machine, press Enter at the optional key prompt for Azure CLI authentication (`az login` if needed). Aspire starts **swarmstudio**, **researcher**, **writer** and **reviewer**. When all four are healthy, open **swarmstudio**. See the [root prerequisites](https://github.com/elbruno/ElBruno.MAF.Swarm#run-swarm-studio).
+Run both commands from the repository root. On a new machine, press Enter at the optional key prompt for Azure CLI authentication (`az login` if needed). Aspire starts **swarmstudio**, **researcher**, **writer**, **reviewer** and a separate [observer](#independent-observer). When the four inference services are healthy, open **swarmstudio**. The embedded Dashboard works without an observer. See the [root prerequisites](https://github.com/elbruno/ElBruno.MAF.Swarm#run-swarm-studio).
 
 | Tab | Use it to |
 | --- | --- |
@@ -54,6 +54,25 @@ The Researcher uses the model's existing knowledge, not web search. Credentials 
 
 Telemetry distinguishes Swarm turns, Blackboard tool invocations and logical model calls. Logical calls include tool follow-ups, not HTTP retries. Counts sum per-agent provider-reported input, output and total tokens independently. Missing values are N/A; partial totals sum only the values received, including calls from turns that may not have finished. The Inspector shows cumulative model-call time per agent, which can overlap and is not wall time.
 
+## Independent observer
+
+To watch the same execution in a separate process, use a trusted local machine, a trusted HTTPS development certificate and a strong, unique viewer password. After the usual setup, launch from the repository root with PowerShell 7:
+
+```powershell
+$env:Parameters__observerPassword = Read-Host 'Separate viewer password (16+ characters)' -MaskInput
+try { aspire run } finally { Remove-Item Env:\Parameters__observerPassword }
+```
+
+Open **observer** over HTTPS in Aspire. Sign in as `viewer` using that password, **never** a model key. This local Basic authentication challenge protects the page and interactive circuit. The browser may remember the login for the session. Use a private window and close it afterwards. Without this optional Aspire secret the app can be healthy but the viewer stays locked.
+
+Open **swarmstudio** separately. Only its embedded Dashboard has Run, Stop, Reset, provider settings and editable templates. The observer waits for a run or attaches to the latest one. Its Playground, Presentation and Developer views reuse the same Dashboard. Disconnect stops only observation. Reconnect takes a new snapshot of the same run. After eviction, reload to attach to the latest run.
+
+The observer server needs no Foundry settings, key, Azure CLI login or worker permissions. Aspire supplies a pinned producer origin and generates a separate random read credential per launch. Only Web and the observer get it. Authenticated loopback HTTPS GETs to `/monitor/runs` and `/monitor/runs/{id}/events` return the latest identity and a Server-Sent Events stream. A snapshot at the current projection sequence precedes incremental events, cumulative metric replacements and the host's final decision. Duplicates are ignored. A gap or lost connection marks the view stale until a fresh snapshot arrives.
+
+By default, only structural data such as agent profiles, states, message routes, task owners and usage is shared. Text is withheld. For a reviewed **synthetic** test only, a process-local `Monitor__ApprovedObjectiveHash` (uppercase SHA-256 of the exact UTF-8 objective) opts in the first matching run per producer lifetime to share objective, board text, task titles and accepted output. Remove this override before restarting. Text filtering is not a general secret detector. Never opt in confidential workloads.
+
+One latest run in memory, up to 32 agents, 256 messages, 128 tasks, 256 activity spans and 96,000 exported text characters (16,000 per field). Oversized runs become unavailable. Frames are limited to 1 MiB. Up to eight streams queue 64 updates each and renew after six minutes. A slow viewer disconnects rather than blocking the Swarm. There is no replay after restart, multi-user access policy or production identity system. Keep all apps and Aspire private on a trusted machine.
+
 ## One Blackboard, four services
 
 Researcher, Writer and Reviewer run separately so you can follow real agents across service boundaries without moving the scheduler, duplicating the Blackboard or changing the Dashboard. This is a **source sample**, not part of the published NuGet 0.1.0 packages.
@@ -64,6 +83,8 @@ flowchart LR
     Aspire -. discovery .-> Researcher
     Aspire -. discovery .-> Writer
     Aspire -. discovery .-> Reviewer
+    Aspire -. pinned origin .-> Observer
+    Observer[Read-only observer] -->|HTTPS GET / SSE| Web
     subgraph Web[swarmstudio: Blazor and Swarm runtime]
         Coordinator[Coordinator] --> Board[Authoritative in-memory Blackboard]
         Adapter[Remote agent adapters]

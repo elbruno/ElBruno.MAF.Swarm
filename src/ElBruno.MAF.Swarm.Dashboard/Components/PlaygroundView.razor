@@ -21,6 +21,12 @@
     <div class="sd-playground__panels">
         <section class="sd-playground__panel">
             <header><Icon Name="target" /><h2>Objective</h2></header>
+            @if (State.Scenario is null)
+            {
+                <div class="sd-playground__body" style="white-space:pre-wrap;overflow-wrap:anywhere">@(State.SubmittedObjective ?? "Objective withheld.")</div>
+            }
+            else
+            {
             <div class="sd-playground__body">
                 <h3>Start with a template</h3>
                 <div class="sd-template-grid" role="group" aria-label="Objective templates">
@@ -56,6 +62,7 @@
                     <button type="button" class="sd-button" disabled="@(State.IsActive || !CanRestore)" @onclick="OnRestore">Restore template</button>
                 }
             </div>
+            }
         </section>
 
         <section class="sd-playground__panel">
@@ -101,7 +108,7 @@
                         else if (State.Phase == SwarmStudioPhase.Finished)
                         {
                             <h3>@DashboardText.Status(State)</h3>
-                            <p>@(State.Error ?? "No final output was accepted for this run.")</p>
+                            <p>@(State.Error ?? (State.OutputWithheld ? "Final output withheld." : "No final output was accepted for this run."))</p>
                         }
                         else
                         {

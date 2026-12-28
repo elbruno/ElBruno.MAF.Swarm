@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The Studio sample adds an independent, read-only observer with a separate viewer password, authenticated loopback HTTPS/SSE, structural data by default and snapshot recovery. No Core changes or new packages. The Dashboard accepts `ObservedState` and optional `ObserverStatus` instead of a runnable `Scenario`. `SwarmDashboardState.Scenario` is nullable for observed projections, and `WithModelMetrics` is public. Embedded hosts can keep passing their existing scenario.
 - Dashboard: large teams can scroll the roster and timeline. Developer uses a selectable list when the graph would be too small. Cards and nodes support keyboard selection. Long names remain available in the Inspector, broken avatars use the bundled bee, and mixed-case IDs, unknown agents and unknown task owners are shown consistently.
 
 - Local Foundry endpoint, deployment and observability settings now use ignored root `appsettings.Local.json`, with environment-variable overrides. `setup.cs --migrate` imports recognized non-secret settings from the previous User Secrets store. Authentication defaults to `AzureCliCredential`.

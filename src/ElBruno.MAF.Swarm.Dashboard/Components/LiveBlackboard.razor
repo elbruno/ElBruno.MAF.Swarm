@@ -15,7 +15,7 @@
             @* Educational empty state built from the scenario; it disappears as soon as a run starts. *@
             <div class="sd-intro">
                 <h3 class="sd-intro__title"><Icon Name="board" /> How does this Swarm work?</h3>
-                @if (State.Scenario.Description is { } description)
+                @if (State.Scenario?.Description is { } description)
                 {
                     <p class="sd-intro__text">@description</p>
                 }

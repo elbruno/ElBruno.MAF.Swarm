@@ -43,7 +43,7 @@ public sealed class SwarmStudioSession : IDisposable
         int generation;
         lock (_gate)
         {
-            if (State is null || State.IsActive || (objective is not null && string.IsNullOrWhiteSpace(objective)))
+            if (State?.Scenario is null || State.IsActive || (objective is not null && string.IsNullOrWhiteSpace(objective)))
             {
                 return false;
             }
@@ -102,7 +102,7 @@ public sealed class SwarmStudioSession : IDisposable
     {
         lock (_gate)
         {
-            if (State is null || State.IsActive)
+            if (State?.Scenario is null || State.IsActive)
             {
                 return;
             }

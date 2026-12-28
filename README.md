@@ -188,7 +188,9 @@ At the hidden prompt, Enter or whitespace keeps the current key setting. Type a 
 
 `--studio-key` and `--remove-studio-key` remain [optional shortcuts](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#manage-the-optional-studio-key). Never put a key in chat or command arguments. Restart the AppHost after changes.
 
-Look for four healthy application resources: `swarmstudio`, `researcher`, `writer` and `reviewer`. Open `swarmstudio` to explore. Press **Run** only when you want paid inference. The distributed workers are part of the source sample, not the published NuGet 0.1.0 packages.
+Look for four healthy inference resources: `swarmstudio`, `researcher`, `writer` and `reviewer`. Open `swarmstudio` for the embedded Dashboard. Press **Run** only when you want paid inference.
+
+Aspire also starts a fifth app, the [read-only observer](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#independent-observer). For viewer access, set `$env:Parameters__observerPassword = Read-Host 'Separate viewer password (16+ characters)' -MaskInput` before `aspire run` in PowerShell 7. Sign in to **observer** as `viewer` with that password. Without it, viewer access stays locked. This local sample uses authenticated HTTPS and Server-Sent Events, takes a fresh snapshot on reconnect and hides content by default. It needs no Foundry credentials and cannot start or stop runs. The observer and distributed workers are source samples, not the published NuGet 0.1.0 packages.
 
 - Switching tabs, templates or themes keeps the current run and never calls a model. **Stop** cancels the run and keeps what happened; **Reset** clears the run and its telemetry and keeps your prompt.
 - Long document-like messages, such as the article drafts, appear as compact previews with **View**, **Expand**, and **Copy**. The final output and documents open in a dialog with a formatted **Preview** and the original **Markdown**.

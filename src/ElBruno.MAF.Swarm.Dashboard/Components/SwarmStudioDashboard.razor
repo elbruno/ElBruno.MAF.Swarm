@@ -2,9 +2,9 @@
 @inject SwarmStudioSession Session
 @inject IJSRuntime JS
 
-@if (Session.State is { } state)
+@if ((ObservedState ?? Session.State) is { } state)
 {
-    <div class="sd-studio sd-studio--@_mode.ToString().ToLowerInvariant()" data-sd-theme="@ThemeName(_theme)">
+    <div class="sd-studio sd-studio--@_mode.ToString().ToLowerInvariant()" data-sd-theme="@ThemeName(_theme)" data-run-id="@state.RunId">
         <header class="sd-header">
             <div class="sd-brand">
                 <img src="@SwarmDashboardImages.Logo" alt="" />
@@ -24,7 +24,7 @@
 
             <span class="sd-header__spacer"></span>
 
-            @if (Provider is { } provider)
+            @if (ObservedState is null && Provider is { } provider)
             {
                 <span class="sd-chip sd-chip--provider@(provider.IsConfigured ? "" : " sd-chip--warning")" title="@provider.Note">
                     <Icon Name="@(provider.IsConfigured ? "chip" : "warning")" /><span class="sd-chip__name">@provider.Name</span>
@@ -32,7 +32,7 @@
                 </span>
             }
 
-            @if (SensitiveTelemetry)
+            @if (ObservedState is null && SensitiveTelemetry)
             {
                 <span class="sd-chip sd-chip--sensitive" tabindex="0" role="note" aria-describedby="sd-sensitive-tip"
                       data-tip="Prompts, responses, tool arguments and results may be exported to OpenTelemetry. Run setup.cs to disable this setting.">
@@ -53,12 +53,19 @@
 
             <span class="sd-status sd-status--@DashboardText.StatusCss(state)"><span class="sd-status__dot"></span>@DashboardText.Status(state)</span>
 
-            <button type="button" class="sd-button sd-button--run" disabled="@(!CanRun(state))" @onclick="Run"><Icon Name="play" /> Run</button>
-            <button type="button" class="sd-button sd-button--stop" disabled="@(state.Phase != SwarmStudioPhase.Running)" @onclick="Session.Stop"><Icon Name="stop" /> Stop</button>
-            <button type="button" class="sd-button" disabled="@(state.Phase != SwarmStudioPhase.Finished)" @onclick="Reset"><Icon Name="reset" /> Reset</button>
+            @if (ObservedState is null)
+            {
+                <button type="button" class="sd-button sd-button--run" disabled="@(!CanRun(state))" @onclick="Run"><Icon Name="play" /> Run</button>
+                <button type="button" class="sd-button sd-button--stop" disabled="@(state.Phase != SwarmStudioPhase.Running)" @onclick="Session.Stop"><Icon Name="stop" /> Stop</button>
+                <button type="button" class="sd-button" disabled="@(state.Phase != SwarmStudioPhase.Finished)" @onclick="Reset"><Icon Name="reset" /> Reset</button>
+            }
+            else
+            {
+                @ObserverStatus
+            }
         </header>
 
-        @if (Provider is { IsConfigured: false } setup)
+        @if (ObservedState is null && Provider is { IsConfigured: false } setup)
         {
             <section class="sd-setup" role="status" aria-label="Configuration required">
                 <h2><Icon Name="warning" /> @setup.Name configuration required</h2>
@@ -132,7 +139,10 @@
     private readonly Dictionary<SwarmObjectiveTemplate, string> _edits = new(ReferenceEqualityComparer.Instance);
 
     /// <summary>The swarm to visualize: its agents, default objective and execution callback.</summary>
-    [Parameter, EditorRequired] public SwarmStudioScenario Scenario { get; set; } = default!;
+    [Parameter] public SwarmStudioScenario? Scenario { get; set; }
+    /// <summary>Supply a data-only projection instead of a runnable scenario for read-only presentation.</summary>
+    [Parameter] public SwarmDashboardState? ObservedState { get; set; }
+    [Parameter] public RenderFragment? ObserverStatus { get; set; }
     /// <summary>Optional editable Playground objectives, in display order. The first is selected initially.</summary>
     [Parameter] public IReadOnlyList<SwarmObjectiveTemplate> Templates { get; set; } = [];
     /// <summary>Optional provider shown in the toolbar. Run is disabled while it reports setup steps.</summary>
@@ -150,13 +160,16 @@
 
     protected override void OnInitialized()
     {
-        _mode = StartInDeveloperMode ? Mode.Developer : Templates.Count > 0 ? Mode.Playground : Mode.Presentation;
+        _mode = StartInDeveloperMode ? Mode.Developer : ObservedState is not null || Templates.Count > 0 ? Mode.Playground : Mode.Presentation;
         _theme = DefaultTheme;
-        Session.Changed += OnSessionChanged;
+        if (ObservedState is null)
+        {
+            Session.Changed += OnSessionChanged;
+        }
         // A light clock keeps elapsed time and running activity bars current while a run is active.
         _clock = new Timer(_ =>
         {
-            if (Session.State is { IsActive: true })
+            if ((ObservedState ?? Session.State) is { IsActive: true })
             {
                 OnSessionChanged();
             }
@@ -165,6 +178,15 @@
 
     protected override void OnParametersSet()
     {
+        if (ObservedState is not null)
+        {
+            if (Scenario is not null || ObservedState.Scenario is not null)
+            {
+                throw new InvalidOperationException("An observed state cannot have a runnable scenario.");
+            }
+            return;
+        }
+        ArgumentNullException.ThrowIfNull(Scenario);
         Session.Use(Scenario);
         // Without host templates, the scenario's default objective is the single editable template.
         var templates = Templates.Count > 0 ? Templates : [new SwarmObjectiveTemplate("Default objective", Scenario.Objective)];
@@ -279,7 +301,7 @@
         }
     }
 
-    private bool CanRun(SwarmDashboardState state) => DashboardText.CanRun(state, Provider, Prompt());
+    private bool CanRun(SwarmDashboardState state) => ObservedState is null && DashboardText.CanRun(state, Provider, Prompt());
 
     private EventCallback RunCallback(SwarmDashboardState state) => CanRun(state) ? EventCallback.Factory.Create(this, Run) : default;
 

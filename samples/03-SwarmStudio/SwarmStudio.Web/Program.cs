@@ -1,4 +1,5 @@
 using FoundrySwarm;
+using SwarmStudio.Monitoring;
 using SwarmStudio.Web.Components;
 using SwarmStudio.Web;
 
@@ -14,9 +15,11 @@ builder.Services.AddSwarmDashboard();
 // Read once: instrumentation and the Studio indicator must agree until the app restarts.
 var telemetry = new StudioTelemetry(StudioObservability.EnableSensitiveData(builder.Environment, builder.Configuration));
 builder.Services.AddSingleton(telemetry);
+var feed = new MonitorFeed(builder.Configuration["Monitor:ApprovedObjectiveHash"]);
 builder.Services.AddSingleton(services => StudioFoundry.Configure(builder.Configuration, (endpoint, deployment, request) =>
-    StudioFoundry.RunAsync(() => FoundryModel.Create(endpoint, deployment, disableRetries: true,
-        apiKey: builder.Configuration["Foundry:ApiKey"]), services, request, telemetry.SensitiveData)));
+    feed.ObserveAsync(request, StudioTemplates.Agents, observed =>
+        StudioFoundry.RunAsync(() => FoundryModel.Create(endpoint, deployment, disableRetries: true,
+            apiKey: builder.Configuration["Foundry:ApiKey"]), services, observed, telemetry.SensitiveData))));
 
 var app = builder.Build();
 
@@ -27,7 +30,12 @@ if (!app.Environment.IsDevelopment())
 }
 
 TurnBridge.MapBlackboard(app);
-app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+if (builder.Configuration["Monitor:Token"] is { } token)
+{
+    feed.Map(app, token);
+}
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/monitor"),
+    branch => branch.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true));
 app.UseHttpsRedirection();
 
 app.MapStaticAssets();

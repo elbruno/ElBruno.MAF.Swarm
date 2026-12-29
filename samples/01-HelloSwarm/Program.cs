@@ -6,24 +6,15 @@ using ElBruno.MAF.Swarm;
 using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
-using System.Text.Json;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-// 1. Read shared local application settings, then apply environment-variable overrides.
+// 1. Read development User Secrets, then apply environment-variable overrides.
 IConfiguration settings;
-try
-{
-    settings = new ConfigurationBuilder()
-        .AddJsonFile("appsettings.Local.json", optional: true)
-        .AddEnvironmentVariables()
-        .Build();
-}
-catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
-{
-    Console.Error.WriteLine("Could not read appsettings.Local.json. Check that the file is readable and contains valid JSON.");
-    return 2;
-}
+settings = new ConfigurationBuilder()
+    .AddUserSecrets<Program>()
+    .AddEnvironmentVariables()
+    .Build();
 
 var endpointSetting = settings["Foundry:Endpoint"];
 var deployment = settings["Foundry:Deployment"]?.Trim();

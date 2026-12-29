@@ -10,6 +10,6 @@ dotnet .\setup.cs
 dotnet run --project .\samples\02-FoundrySwarm\FoundrySwarm.csproj
 ```
 
-Press Enter at the optional API key prompt. The key applies only to Swarm Studio. FoundrySwarm uses `AzureCliCredential`, Microsoft Entra ID and Azure RBAC.
+`setup.cs` configures the shared console User Secrets store and the Swarm Studio AppHost parameters. The wizard reports whether the endpoint and deployment are configured without displaying their values; Enter keeps them. Press Enter at the hidden API key prompt to preserve the current key. FoundrySwarm uses `AzureCliCredential`, Microsoft Entra ID and Azure RBAC.
 
-`setup.cs` writes the non-secret `Foundry:Endpoint` and `Foundry:Deployment` settings to the ignored root `appsettings.Local.json`. Environment variables such as `Foundry__Endpoint` override that file. Missing or invalid settings stop the sample before model inference. A run uses Azure resources and may incur charges.
+FoundrySwarm explicitly loads `Foundry:Endpoint` and `Foundry:Deployment` from standard .NET User Secrets, then applies environment-variable overrides such as `Foundry__Endpoint`. Missing or invalid settings stop the sample before model inference. User Secrets are for local development, not production secret storage. A run uses Azure resources and may incur charges.

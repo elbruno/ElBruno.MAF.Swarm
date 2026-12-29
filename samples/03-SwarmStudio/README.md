@@ -25,17 +25,13 @@ Use the sun, moon and monitor buttons in the toolbar to pick **Light**, **Dark**
 
 ## Opt-in External Reviewer profile
 
-The default remains the four-agent Studio. To inspect the five-agent External Reviewer profile, add this non-secret setting to the repository-root `appsettings.Local.json`:
+The default remains the four-agent Studio. To inspect the five-agent External Reviewer profile, add this non-secret setting to the AppHost's local User Secrets store:
 
-```json
-{
-  "SwarmStudio": {
-    "Profile": "ExternalReviewer"
-  }
-}
+```powershell
+dotnet user-secrets set "SwarmStudio:Profile" "ExternalReviewer" --project .\samples\03-SwarmStudio\SwarmStudio.AppHost\SwarmStudio.AppHost.csproj
 ```
 
-Restart Aspire to select the profile. It displays the Coordinator, Researcher, Writer, Reviewer and External Reviewer, plus one fixed synthetic objective. **Run stays disabled in this phase**, even when Foundry is configured. This setting does not configure an external endpoint, create a credential, or authorize a request. Remove it and restart to return to the default profile.
+Restart Aspire to select the profile. It displays the Coordinator, Researcher, Writer, Reviewer and External Reviewer, plus one fixed synthetic objective. **Run stays disabled in this phase**, even when Foundry is configured. This setting does not configure an external endpoint, create a credential, or authorize a request. Remove it with `dotnet user-secrets remove "SwarmStudio:Profile" --project .\samples\03-SwarmStudio\SwarmStudio.AppHost\SwarmStudio.AppHost.csproj` and restart to return to the default profile.
 
 The public composition accepts only the exact synthetic objective and local External Reviewer task. Its outbound request code has one fixed synthetic project/agent route and sends only a fixed review objective, draft and checklist. It rejects edited or unrelated assignments before credential or transport dispatch. The response is limited to two approved finding classifications; arbitrary provider text, including instructions, is rejected before it can complete a local task. The local MAF participant receives only its owner-bound `swarm_complete_task` authority, and only the Coordinator can finish the run.
 
@@ -43,7 +39,9 @@ The HTTP client has bounded request, response and result sizes, a local deadline
 
 ## Run with Microsoft Foundry
 
-`dotnet .\setup.cs` (equivalently `dotnet run --file .\setup.cs`) asks for the **project endpoint** (`https://<resource>.services.ai.azure.com/api/projects/<project>`), **deployment name** (not a catalog model ID), **optional Studio API key** and **sensitive telemetry**, in that order. The deployment must support Responses and function calling. Only the endpoint, deployment and telemetry setting go in the ignored root `appsettings.Local.json`. Environment variables override them. Setup does not contact Azure.
+`dotnet .\setup.cs` (equivalently `dotnet run --file .\setup.cs`) reports whether the **project endpoint** and **deployment name** (not a catalog model ID) are configured without displaying their values. It also shows the **optional Studio API key** status and **sensitive telemetry** value. Enter keeps each value. It stores console settings in shared .NET User Secrets and Studio settings as native Aspire parameters in the AppHost's existing User Secrets store. The deployment must support Responses and function calling. Setup does not contact Azure.
+
+The console projects explicitly load User Secrets before environment variables. Aspire reads `Parameters:foundryEndpoint`, `Parameters:foundryDeployment` and the optional `Parameters:foundryApiKey` from the AppHost store; environment variables override the corresponding values. The `foundryApiKey` parameter is marked secret. User Secrets are for local development and are not encrypted or intended for production secret storage.
 
 Studio selects authentication from the effective key. HelloSwarm and FoundrySwarm remain Azure CLI only.
 
@@ -58,15 +56,15 @@ The key path supports the standard public Azure project URL above. The [resource
 
 The wizard shows whether the AppHost has a key, never its value. Type a resource key in the hidden local prompt to set or replace it. Enter or whitespace keeps the current setting. Type `REMOVE` to delete the stored key, or press Escape at the hidden prompt to cancel. The wizard waits for the telemetry answer before saving.
 
-`Parameters__foundryApiKey` in the AppHost environment overrides the saved value. A nonblank override still selects API-key authentication after `REMOVE`. Clear it to return to CLI sign-in. The summary reports the effective mode without displaying either value.
+`Parameters__foundryApiKey` in the AppHost environment overrides the saved value. `Parameters__foundryEndpoint` and `Parameters__foundryDeployment` override the AppHost's stored parameters. A nonblank key override still selects API-key authentication after `REMOVE`. Clear it to return to CLI sign-in. The summary reports the effective mode without displaying the key.
 
 Optional shortcuts: `dotnet run --file .\setup.cs -- --studio-key` opens only the key prompt. `dotnet run --file .\setup.cs -- --remove-studio-key` removes the stored key directly.
 
-Never put a key in chat, command arguments, the settings file or a recording. Setup sends it to `dotnet user-secrets` over standard input, not the command line. The dedicated AppHost store is for local development, **not encrypted storage** or Azure Key Vault. `--migrate` imports only recognized non-secret legacy settings.
+Never put a key in chat, command arguments, a settings file or a recording. Setup sends it to `dotnet user-secrets` over standard input, not the command line. `--migrate` imports recognized non-secret legacy settings from `appsettings.Local.json` or the previous User Secrets store, preserving existing target values and stopping if sources conflict. The legacy file remains a migration backup and is not read at runtime.
 
 Aspire supplies the optional secret parameter `Parameters:foundryApiKey` as `Foundry__ApiKey` only to Web and the three workers, which all perform inference. Workers need no User Secrets stores. This optional behavior is for local run mode; the publish manifest requires the parameter.
 
-Restart the AppHost after changes. `dotnet run --file .\setup.cs -- --verify` checks Azure CLI and project metadata only, not the key or inference authorization. Healthy services and an enabled **Run** button do not prove access. Edit an objective and press **Run** only when ready for Azure charges.
+Restart the AppHost after changes. `dotnet .\setup.cs --verify` checks both configuration stores, Azure CLI and project metadata, but not the key or inference authorization. Healthy services and an enabled **Run** button do not prove access. Edit an objective and press **Run** only when ready for Azure charges.
 
 The Researcher uses the model's existing knowledge, not web search. Credentials stay on the server. Each run has its own sessions and Blackboard. Studio uses the console sample's limits: two concurrent agents, 30 turns, five minutes and eight tool iterations per turn.
 
@@ -300,7 +298,7 @@ If a worker is unavailable, check all four resources and their health in Aspire.
 
 ### Capture prompts and responses (Development only)
 
-To capture content in a local Development session, run `dotnet .\setup.cs` from the repository root and answer **Y** at the final telemetry prompt (Enter keeps the current value; N disables it). This stores `Observability:EnableSensitiveData` in `appsettings.Local.json`. Restart Studio for the change to take effect. While capture is active, Studio shows an amber **Sensitive telemetry enabled** indicator in every tab. To try it once without changing the file, set the variable only for one session instead:
+To capture content in a local Development session, run `dotnet .\setup.cs` from the repository root and answer **Y** at the final telemetry prompt (Enter keeps the current value; N disables it). This stores `Observability:EnableSensitiveData` in the AppHost's User Secrets. Restart Studio for the change to take effect. While capture is active, Studio shows an amber **Sensitive telemetry enabled** indicator in every tab. To try it once without changing the store, set the variable only for one session instead:
 
 ```powershell
 $env:Observability__EnableSensitiveData = 'true'

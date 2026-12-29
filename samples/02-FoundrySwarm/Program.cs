@@ -3,7 +3,6 @@ using ElBruno.MAF.Swarm;
 using FoundrySwarm;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
-using System.Text.Json;
 
 const string defaultObjective = "Prepare a short technical article for .NET developers explaining how Microsoft.Extensions.AI " +
     "simplifies building AI applications. Include three practical benefits and a concise conclusion.";
@@ -15,13 +14,13 @@ IConfiguration configuration;
 try
 {
     configuration = new ConfigurationBuilder()
-        .AddJsonFile("appsettings.Local.json", optional: true)
+        .AddUserSecrets<Program>()
         .AddEnvironmentVariables()
         .Build();
 }
-catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
+catch (Exception error) when (error is IOException or UnauthorizedAccessException)
 {
-    Console.Error.WriteLine("Could not read Foundry configuration. Check that appsettings.Local.json is readable and contains valid JSON.");
+    Console.Error.WriteLine("Could not read development User Secrets. Check the local User Secrets store.");
     return 2;
 }
 
@@ -29,7 +28,7 @@ var endpointSetting = configuration["Foundry:Endpoint"]?.Trim();
 var deployment = configuration["Foundry:Deployment"]?.Trim();
 if (string.IsNullOrWhiteSpace(endpointSetting) || string.IsNullOrWhiteSpace(deployment))
 {
-    Console.Error.WriteLine("FoundrySwarm requires Foundry:Endpoint and Foundry:Deployment in appsettings.Local.json or environment variables.");
+    Console.Error.WriteLine("FoundrySwarm requires Foundry:Endpoint and Foundry:Deployment in User Secrets or environment variables.");
     Console.Error.WriteLine("Configure them from the repository root with: dotnet .\\setup.cs");
     return 2;
 }

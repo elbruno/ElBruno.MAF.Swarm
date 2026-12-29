@@ -1,34 +1,37 @@
 // Swarm Studio AppHost: launches the Blazor dashboard with the Aspire dashboard for logs, traces, metrics and health.
 using System.Security.Cryptography;
-using System.Text.Json;
-using Microsoft.Extensions.Configuration;
 
 var builder = DistributedApplication.CreateBuilder(args);
 
-// Do not let the shared settings file supply Aspire secret parameters, or vice versa.
-using var settings = new ConfigurationManager();
-var localSettings = Path.Combine(AppContext.BaseDirectory, "appsettings.Local.json");
-try
-{
-    settings.AddJsonFile(localSettings, optional: true, reloadOnChange: false);
-}
-catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
-{
-    throw new InvalidDataException("Could not read the repository-root appsettings.Local.json. Check that it is readable and contains valid JSON.", error);
-}
-settings.AddEnvironmentVariables();
 var configuredMonitorToken = builder.Configuration["Parameters:monitorToken"];
-var studioProfile = settings["SwarmStudio:Profile"] ?? builder.Configuration["SwarmStudio:Profile"];
+var studioProfile = builder.Configuration["SwarmStudio:Profile"];
 if (studioProfile is not null && studioProfile != "ExternalReviewer")
 {
     throw new InvalidOperationException("SwarmStudio:Profile must be ExternalReviewer when specified.");
 }
+
+var foundryEndpoint = builder.AddParameter("foundryEndpoint");
+var foundryDeployment = builder.AddParameter("foundryDeployment");
+if (builder.ExecutionContext.IsRunMode)
+{
+    foundryEndpoint.AsOptional();
+    foundryDeployment.AsOptional();
+}
+var foundryApiKey = builder.AddParameter("foundryApiKey", secret: true);
+if (builder.ExecutionContext.IsRunMode)
+{
+    foundryApiKey.AsOptional();
+}
+
 // Both configuration providers have read their overrides. Do not let child processes
 // inherit AppHost inputs outside the explicit per-resource bindings below.
 foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(name =>
     name.StartsWith("Monitor__", StringComparison.OrdinalIgnoreCase) ||
     name.StartsWith("Foundry__", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Parameters__foundryEndpoint", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Parameters__foundryDeployment", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("SwarmStudio__Profile", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("Observability__EnableSensitiveData", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("WorkersHosting", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("WriterHosting", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("WorkerCertificateDirectory", StringComparison.OrdinalIgnoreCase) ||
@@ -41,17 +44,10 @@ foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().W
 {
     Environment.SetEnvironmentVariable(name, null, EnvironmentVariableTarget.Process);
 }
-if (settings["Observability:EnableSensitiveData"] is { } sensitiveSetting &&
+if (builder.Configuration["Observability:EnableSensitiveData"] is { } sensitiveSetting &&
     !bool.TryParse(sensitiveSetting, out _))
 {
-    Console.Error.WriteLine("Observability:EnableSensitiveData must be true or false. Sensitive telemetry is disabled for this run.");
-    settings["Observability:EnableSensitiveData"] = "false";
-}
-
-var foundryApiKey = builder.AddParameterFromConfiguration("foundryApiKey", "Parameters:foundryApiKey", secret: true);
-if (builder.ExecutionContext.IsRunMode)
-{
-    foundryApiKey.AsOptional();
+    throw new InvalidOperationException("Observability:EnableSensitiveData must be true or false.");
 }
 
 var studio = builder.AddDotnetProject("swarmstudio", "../SwarmStudio.Web/SwarmStudio.Web.csproj", options => options.LaunchProfileName = "https")
@@ -216,11 +212,10 @@ void ConfigureInference<T>(IResourceBuilder<T> service) where T : IResourceWithE
     {
         service.WithEnvironment(capture, "false");
     }
-    foreach (var key in new[] { "Foundry:Endpoint", "Foundry:Deployment", "Observability:EnableSensitiveData" })
+    service.WithEnvironment("Foundry__Endpoint", foundryEndpoint)
+        .WithEnvironment("Foundry__Deployment", foundryDeployment);
+    if (builder.Configuration["Observability:EnableSensitiveData"] is { } sensitive)
     {
-        if (settings[key] is { } value)
-        {
-            service.WithEnvironment(key.Replace(":", "__", StringComparison.Ordinal), value);
-        }
+        service.WithEnvironment("Observability__EnableSensitiveData", sensitive);
     }
 }

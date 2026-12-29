@@ -5,7 +5,6 @@ using CollaborativeAgents;
 using ElBruno.MAF.Swarm;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Configuration;
-using System.Text.Json;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
@@ -13,13 +12,13 @@ IConfiguration configuration;
 try
 {
     configuration = new ConfigurationBuilder()
-        .AddJsonFile("appsettings.Local.json", optional: true)
+        .AddUserSecrets<Program>()
         .AddEnvironmentVariables()
         .Build();
 }
-catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or JsonException)
+catch (Exception error) when (error is IOException or UnauthorizedAccessException)
 {
-    Console.Error.WriteLine("Could not read Foundry configuration. Check appsettings.Local.json and environment-variable settings.");
+    Console.Error.WriteLine("Could not read development User Secrets. Check the local User Secrets store and environment-variable settings.");
     return 2;
 }
 
@@ -112,7 +111,10 @@ void Observe(SwarmEvent evt)
             break;
         case SwarmEventKind.MessagePublished when evt.Message is { } message:
             var recipients = message.Recipients.IsEmpty ? "all" : string.Join(", ", message.Recipients);
-            Console.WriteLine($"[{message.Sender}] {message.Type} -> {recipients}");
+            var preview = message.Type is SwarmMessageType.Finding or SwarmMessageType.Artifact
+                ? $": {Preview(message.Content, 140)}"
+                : "";
+            Console.WriteLine($"[{message.Sender}] {message.Type} -> {recipients}{preview}");
             break;
         case SwarmEventKind.TaskCreated when evt.Task is { } task:
             Console.WriteLine($"[Task] Created for {task.Owner ?? "any participant"}");
@@ -168,24 +170,51 @@ static (string Name, bool Passed)[] CheckRun(SwarmResult result)
         string.Equals(task.Owner, owner, StringComparison.OrdinalIgnoreCase));
 
     var agents = result.Agents.ToDictionary(agent => agent.Name, StringComparer.OrdinalIgnoreCase);
-    var finding = result.Messages.Any(message =>
+    var finding = result.Messages.FirstOrDefault(message =>
         message is { Sender: "researcher", Type: SwarmMessageType.Finding } &&
         message.Recipients.Any(name => name.Equals("writer", StringComparison.OrdinalIgnoreCase)));
-    var artifact = result.Messages.Any(message =>
+    var artifact = result.Messages.FirstOrDefault(message =>
         message is { Sender: "writer", Type: SwarmMessageType.Artifact } &&
         message.Recipients.Any(name => name.Equals("coordinator", StringComparison.OrdinalIgnoreCase)));
     var coordinatorAccepted = result.Messages.Any(message =>
         message is { Sender: "coordinator", Type: SwarmMessageType.FinalOutput });
+    var reusedFinding = finding is not null && artifact is not null && SharesPhrase(finding.Content, artifact.Content);
 
     return
     [
         ("exactly three agents participated", agents.Count == 3 && agents.Values.All(agent => agent.Turns > 0)),
         ("Coordinator assigned and completed the Researcher task", HasOwnedCompletedTask("researcher")),
         ("Coordinator assigned and completed the Writer task", HasOwnedCompletedTask("writer")),
-        ("Researcher sent a Finding to Writer", finding),
-        ("Writer sent an Artifact to Coordinator", artifact),
+        ("Researcher sent a Finding to Writer", finding is not null),
+        ("Writer used the Finding and sent an Artifact to Coordinator", reusedFinding),
         ("Coordinator accepted nonempty final output", coordinatorAccepted && !string.IsNullOrWhiteSpace(result.Output))
     ];
+}
+
+static bool SharesPhrase(string finding, string artifact)
+{
+    static string[] Words(string value) => System.Text.RegularExpressions.Regex.Matches(value, @"[\p{L}\p{N}]+")
+        .Select(match => match.Value)
+        .ToArray();
+
+    var findingWords = Words(finding);
+    var artifactText = string.Join(' ', Words(artifact));
+    for (var index = 0; index + 2 < findingWords.Length; index++)
+    {
+        var phrase = string.Join(' ', findingWords.Skip(index).Take(3));
+        if (artifactText.Contains(phrase, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+static string Preview(string content, int maximumLength)
+{
+    var singleLine = string.Join(' ', content.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    return singleLine.Length <= maximumLength ? singleLine : $"{singleLine[..(maximumLength - 3)]}...";
 }
 
 static void PrintUsage(Microsoft.Extensions.AI.UsageDetails? usage)

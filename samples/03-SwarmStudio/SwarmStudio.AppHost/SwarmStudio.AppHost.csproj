@@ -7,12 +7,6 @@
   <ItemGroup>
     <PackageReference Include="Aspire.Hosting.AppHost" />
     <PackageReference Include="Aspire.Hosting.Dotnet" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Json" />
     <PackageReference Include="YamlDotNet" />
-  </ItemGroup>
-  <ItemGroup Condition="Exists('..\..\..\appsettings.Local.json')">
-    <Content Include="..\..\..\appsettings.Local.json" Link="appsettings.Local.json"
-             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
   </ItemGroup>
 </Project>

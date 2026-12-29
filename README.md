@@ -81,6 +81,8 @@ dotnet run --project .\samples\01-HelloSwarm\HelloSwarm.csproj
 
 [HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) creates one `IChatClient` for your deployment, registers a coordinator, a researcher and a writer as `ChatClientAgent` instances, and prints each Blackboard message as the models decide what to do. Pass your own objective after `--`. Without configuration it stops before calling any model and tells you how to configure it. Each run uses your Azure resources and may incur charges.
 
+The three Foundry console samples use the same standard .NET User Secrets store. `setup.cs` writes `Foundry:Endpoint` and `Foundry:Deployment` there; each sample explicitly loads User Secrets before environment variables, so environment variables take precedence. User Secrets are for local development and are not encrypted or intended for production secret storage.
+
 To use your own agents, reference the core package or `src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj` from source. Call the example below with your configured, tool-capable `IChatClient`. You can also pass existing `ChatClientAgent` instances to the builder.
 
 The Swarm adds its `swarm_` tools through `ChatClientAgentRunOptions` on each turn. Agent Framework merges them with configured tools and preserves configured instructions; each run creates fresh agent sessions. Reserve the `swarm_` prefix for framework tools. Use a chat client that supports tool calling and let Agent Framework invoke functions, or provide equivalent invocation middleware if you opt out of its defaults. Other `AIAgent` implementations are compatible only if they honor these per-turn options and provide isolated sessions.
@@ -121,21 +123,27 @@ dotnet .\setup.cs
 dotnet run --project .\samples\02-FoundrySwarm\FoundrySwarm.csproj
 ```
 
-`dotnet .\setup.cs` and `dotnet run --file .\setup.cs` open the same local wizard. It asks for the Foundry **project endpoint** (`https://<resource>.services.ai.azure.com/api/projects/<project>`), the **deployment name** shown in Foundry (not the model name, unless they match), the optional **Studio API key**, then **sensitive telemetry**. Press Enter to keep existing values. The wizard does not connect to Azure.
+`dotnet .\setup.cs` and `dotnet run --file .\setup.cs` open the same local wizard. It reports whether the endpoint and deployment are configured without displaying their values, shows the optional Studio API key status (never its value), and displays the current sensitive-telemetry setting. Enter keeps each value. The wizard configures both the shared console User Secrets store and the Swarm Studio AppHost's native parameters, and does not connect to Azure.
 
-Only the endpoint, deployment and telemetry setting go in the ignored root `appsettings.Local.json` (see [the example](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/appsettings.Local.example.json)). The key goes in the Studio AppHost's development User Secrets, never in that file. [Sensitive telemetry](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio#capture-prompts-and-responses-development-only) can export prompts and responses in Development. It defaults to off.
+The console samples read `Foundry:Endpoint` and `Foundry:Deployment` from .NET User Secrets. Swarm Studio reads `Parameters:foundryEndpoint`, `Parameters:foundryDeployment` and its optional `Parameters:foundryApiKey` from the AppHost's own User Secrets store. Aspire passes those values only to inference resources; the key is a secret parameter. The Observer receives no model credentials.
 
-Environment variables take precedence over the local file:
+For manual configuration, use the standard CLI with generic example values:
 
 ```powershell
 $env:Foundry__Endpoint = 'https://<resource>.services.ai.azure.com/api/projects/<project>'
 $env:Foundry__Deployment = '<deployment-name>'
+$env:Parameters__foundryEndpoint = 'https://<resource>.services.ai.azure.com/api/projects/<project>'
+$env:Parameters__foundryDeployment = '<deployment-name>'
 $env:Observability__EnableSensitiveData = 'false'
+dotnet user-secrets set "Foundry:Endpoint" "https://<resource>.services.ai.azure.com/api/projects/<project>" --project .\samples\04-CollaborativeAgents\CollaborativeAgents.csproj
+dotnet user-secrets set "Foundry:Deployment" "<deployment-name>" --project .\samples\04-CollaborativeAgents\CollaborativeAgents.csproj
+dotnet user-secrets set "Parameters:foundryEndpoint" "https://<resource>.services.ai.azure.com/api/projects/<project>" --project .\samples\03-SwarmStudio\SwarmStudio.AppHost\SwarmStudio.AppHost.csproj
+dotnet user-secrets set "Parameters:foundryDeployment" "<deployment-name>" --project .\samples\03-SwarmStudio\SwarmStudio.AppHost\SwarmStudio.AppHost.csproj
 ```
 
-For one-time migration from the previous shared User Secrets store, run `dotnet run --file .\setup.cs -- --migrate`. It copies only recognized non-secret settings, preserves existing local values, and does not remove the old store. Verify settings and Azure metadata without starting inference using `dotnet run --file .\setup.cs -- --verify`. The verification does not test model inference authorization.
+The AppHost's existing User Secrets ID is preserved. To migrate prior local settings, run `dotnet .\setup.cs --migrate`. The migration reads `appsettings.Local.json` and the previous User Secrets store, writes missing values to the standard stores, preserves existing target values and stops with the conflicting source names if non-secret values differ. It does not print the conflicting values or change legacy sources. The applications no longer read `appsettings.Local.json`.
 
-Keep credentials out of `appsettings.Local.json`. The console samples use `AzureCliCredential` only. Studio defaults to the same Azure CLI sign-in but can use a resource API key instead. `--verify` checks the CLI path and project metadata, **not** the optional key.
+The console samples use `AzureCliCredential` only. Studio defaults to the same Azure CLI sign-in but can use a resource API key instead. `dotnet .\setup.cs --verify` checks both stores, Azure CLI authentication and project deployment metadata without invoking a model. It does not test model inference authorization or the optional Studio key.
 
 Pass a quoted article request after `--` to override the default topic. Add `--verbose` to print one line per model call (agent, call number, input and output tokens, duration); it is never part of the objective:
 

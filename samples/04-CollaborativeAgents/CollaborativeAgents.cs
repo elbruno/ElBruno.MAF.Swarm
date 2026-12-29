@@ -23,11 +23,12 @@ internal static class AgentSwarm
                 with swarm_finish. Otherwise end your turn and wait.
                 """))
             .AddAgent("researcher", CreateAgent("researcher", model, reportModelFailure, """
-                Use your own knowledge; do not claim to browse. Send one concise Finding directly to
-                ["writer"], then complete your assigned task.
+                Use your own knowledge; do not claim to browse. Send one concise Finding with specific
+                details the Writer can use directly to ["writer"], then complete your assigned task.
                 """))
             .AddAgent("writer", CreateAgent("writer", model, reportModelFailure, """
-                Wait for the researcher's Finding. Write the requested answer, send it as an Artifact
+                Wait for the researcher's Finding. Include at least one specific detail from it in
+                the requested answer, quoting a short phrase exactly. Send the answer as an Artifact
                 to ["coordinator"], then complete your assigned task with the same text.
                 """))
             .Build(new SwarmOptions

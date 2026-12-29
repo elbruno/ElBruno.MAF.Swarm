@@ -1,12 +1,14 @@
 using ElBruno.MAF.Swarm;
 using ElBruno.MAF.Swarm.Dashboard;
 using FoundrySwarm;
+using Microsoft.Agents.AI;
 using Microsoft.Extensions.AI;
 
 namespace SwarmStudio.Web;
 
 /// <summary>The Studio swarm and the provider shown in its toolbar.</summary>
-internal sealed record StudioSwarm(SwarmStudioScenario Scenario, SwarmProviderInfo Provider);
+internal sealed record StudioSwarm(SwarmStudioScenario Scenario, SwarmProviderInfo Provider,
+    IReadOnlyList<SwarmObjectiveTemplate> Templates);
 
 internal static class StudioFoundry
 {
@@ -15,6 +17,27 @@ internal static class StudioFoundry
     // Reads settings only. Clients and credentials are created when a run starts, never at startup.
     public static StudioSwarm Configure(IConfiguration configuration, Func<Uri, string, SwarmRunRequest, Task<SwarmResult>> run)
     {
+        var profile = configuration["SwarmStudio:Profile"]?.Trim();
+        if (profile is not null && profile != ExternalReviewContext.Profile)
+        {
+            throw new InvalidOperationException("SwarmStudio:Profile has an unsupported value.");
+        }
+
+        if (profile == ExternalReviewContext.Profile)
+        {
+            return new(
+                StudioTemplates.ExternalReviewerScenario(_ =>
+                    throw new InvalidOperationException("External Reviewer execution is disabled in this phase.")),
+                new SwarmProviderInfo("External Reviewer")
+                {
+                    SetupSteps =
+                    [
+                        new("Execution is disabled in this phase. The profile is available for offline deterministic tests only.")
+                    ]
+                },
+                StudioTemplates.ExternalReviewerObjectives);
+        }
+
         var endpointSetting = configuration["Foundry:Endpoint"]?.Trim();
         var deployment = configuration["Foundry:Deployment"]?.Trim();
         if (string.IsNullOrWhiteSpace(endpointSetting) || string.IsNullOrWhiteSpace(deployment) ||
@@ -29,21 +52,26 @@ internal static class StudioFoundry
                         new("For default authentication only, sign in with Azure CLI:", "az login"),
                         new("Restart Swarm Studio after configuring the application.")
                     ]
-                });
+                }, StudioTemplates.Objectives);
         }
 
         return new(StudioTemplates.Scenario(request => run(endpoint, deployment, request), deployment),
             new SwarmProviderInfo(ProviderName, deployment)
             {
                 Note = "Runs use your Azure resources and may incur charges. The Researcher uses the model's knowledge, not web search."
-            });
+            }, StudioTemplates.Objectives);
     }
 
     internal static async Task<SwarmResult> RunAsync(Func<IChatClient> createModel, IServiceProvider services,
-        SwarmRunRequest request, bool enableSensitiveData, SwarmOptions? options = null)
+        SwarmRunRequest request, bool enableSensitiveData, SwarmOptions? options = null, AIAgent? externalReviewer = null)
     {
         try
         {
+            if (externalReviewer is not null && request.Objective != ExternalReviewContext.Objective)
+            {
+                throw new InvalidOperationException("External Reviewer accepts only the approved synthetic objective.");
+            }
+
             using var model = createModel();
             options ??= ArticleAgents.RunOptions;
             await using var researcher = RemoteAgent.Create("researcher", services, request, options.Timeout);
@@ -65,7 +93,9 @@ internal static class StudioFoundry
                     var coordinator = StudioObservability.InstrumentAgent(agent, enableSensitiveData);
                     telemetry = coordinator as IDisposable;
                     return coordinator;
-                }, researcher: researcher, writer: writer, reviewer: reviewer);
+                }, researcher: researcher, writer: writer, reviewer: reviewer, externalReviewer: externalReviewer,
+                coordinatorInstructions: externalReviewer is null ? null :
+                    ArticleAgentInstructions.Coordinator(article: false) + "\n\n" + StudioTemplates.ExternalReviewerCoordinatorInstructions);
 
             SwarmResult result;
             try

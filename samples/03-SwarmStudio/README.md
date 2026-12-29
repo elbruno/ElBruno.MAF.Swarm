@@ -23,6 +23,24 @@ Tabs and themes never restart a run or call a model. Stop retains the conversati
 
 Use the sun, moon and monitor buttons in the toolbar to pick **Light**, **Dark** or **System**. The sample opens in Light for first-time visitors; System follows the operating system, including live changes. Your choice is stored in the browser (`localStorage`) and applies on reload. Switching themes never restarts a run or changes its telemetry, and works during a run and in full screen.
 
+## Opt-in External Reviewer profile
+
+The default remains the four-agent Studio. To inspect the five-agent External Reviewer profile, add this non-secret setting to the repository-root `appsettings.Local.json`:
+
+```json
+{
+  "SwarmStudio": {
+    "Profile": "ExternalReviewer"
+  }
+}
+```
+
+Restart Aspire to select the profile. It displays the Coordinator, Researcher, Writer, Reviewer and External Reviewer, plus one fixed synthetic objective. **Run stays disabled in this phase**, even when Foundry is configured. This setting does not configure an external endpoint, create a credential, or authorize a request. Remove it and restart to return to the default profile.
+
+The public composition accepts only the exact synthetic objective and local External Reviewer task. Its outbound request code has one fixed synthetic project/agent route and sends only a fixed review objective, draft and checklist. It rejects edited or unrelated assignments before credential or transport dispatch. The response is limited to two approved finding classifications; arbitrary provider text, including instructions, is rejected before it can complete a local task. The local MAF participant receives only its owner-bound `swarm_complete_task` authority, and only the Coordinator can finish the run.
+
+The HTTP client has bounded request, response and result sizes, a local deadline, no retry, no redirect, no cookie jar and no proxy. It preserves certificate validation and limits outbound trace propagation to `traceparent`; baggage and `tracestate` are removed. These controls are exercised against the public classes only by private tests with a fake credential and an in-memory handler. The selected UI profile does not construct that client or send a request. Live External Reviewer invocation, Hosted Agent selection, provider authentication and external data sharing require a separate approval and are not implemented by this profile.
+
 ## Run with Microsoft Foundry
 
 `dotnet .\setup.cs` (equivalently `dotnet run --file .\setup.cs`) asks for the **project endpoint** (`https://<resource>.services.ai.azure.com/api/projects/<project>`), **deployment name** (not a catalog model ID), **optional Studio API key** and **sensitive telemetry**, in that order. The deployment must support Responses and function calling. Only the endpoint, deployment and telemetry setting go in the ignored root `appsettings.Local.json`. Environment variables override them. Setup does not contact Azure.

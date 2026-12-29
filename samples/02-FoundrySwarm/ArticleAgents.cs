@@ -10,14 +10,19 @@ internal static class ArticleAgents
 
     public static Swarm Build(Func<string, IChatClient> clientFor, SwarmOptions options, bool article = true,
         Func<AIAgent, AIAgent>? wrapAgent = null, AIAgent? writer = null, AIAgent? researcher = null,
-        AIAgent? reviewer = null)
+        AIAgent? reviewer = null, AIAgent? externalReviewer = null, string? coordinatorInstructions = null)
     {
-        return SwarmBuilder.Create()
-        .WithCoordinator(CreateAgent("coordinator", ArticleAgentInstructions.Coordinator(article)))
+        var builder = SwarmBuilder.Create()
+        .WithCoordinator(CreateAgent("coordinator", coordinatorInstructions ?? ArticleAgentInstructions.Coordinator(article)))
         .AddAgent("researcher", researcher ?? CreateAgent("researcher", ArticleAgentInstructions.Researcher))
         .AddAgent("writer", writer ?? CreateAgent("writer", ArticleAgentInstructions.Writer(article)))
-        .AddAgent("reviewer", reviewer ?? CreateAgent("reviewer", ArticleAgentInstructions.Reviewer))
-        .Build(options);
+        .AddAgent("reviewer", reviewer ?? CreateAgent("reviewer", ArticleAgentInstructions.Reviewer));
+        if (externalReviewer is not null)
+        {
+            builder.AddAgent("external-reviewer", externalReviewer);
+        }
+
+        return builder.Build(options);
 
         AIAgent CreateAgent(string name, string instructions)
         {

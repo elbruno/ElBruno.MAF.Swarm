@@ -18,11 +18,17 @@ catch (Exception error) when (error is InvalidDataException or IOException or Un
 }
 settings.AddEnvironmentVariables();
 var configuredMonitorToken = builder.Configuration["Parameters:monitorToken"];
+var studioProfile = settings["SwarmStudio:Profile"] ?? builder.Configuration["SwarmStudio:Profile"];
+if (studioProfile is not null && studioProfile != "ExternalReviewer")
+{
+    throw new InvalidOperationException("SwarmStudio:Profile must be ExternalReviewer when specified.");
+}
 // Both configuration providers have read their overrides. Do not let child processes
 // inherit AppHost inputs outside the explicit per-resource bindings below.
 foreach (var name in Environment.GetEnvironmentVariables().Keys.Cast<string>().Where(name =>
     name.StartsWith("Monitor__", StringComparison.OrdinalIgnoreCase) ||
     name.StartsWith("Foundry__", StringComparison.OrdinalIgnoreCase) ||
+    name.Equals("SwarmStudio__Profile", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("WorkersHosting", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("WriterHosting", StringComparison.OrdinalIgnoreCase) ||
     name.Equals("WorkerCertificateDirectory", StringComparison.OrdinalIgnoreCase) ||
@@ -51,6 +57,10 @@ if (builder.ExecutionContext.IsRunMode)
 var studio = builder.AddDotnetProject("swarmstudio", "../SwarmStudio.Web/SwarmStudio.Web.csproj", options => options.LaunchProfileName = "https")
     .WithExternalHttpEndpoints()
     .WithHttpHealthCheck("/health");
+if (studioProfile is not null)
+{
+    studio.WithEnvironment("SwarmStudio__Profile", studioProfile);
+}
 
 if (builder.ExecutionContext.IsRunMode)
 {

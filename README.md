@@ -46,6 +46,7 @@ flowchart LR
 | [01-HelloSwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/01-HelloSwarm) | The smallest real Swarm: a coordinator and two model-backed workers collaborating through the Blackboard in one short console program. | Required |
 | [02-FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) | Four agents with execution limits, provider diagnostics, real model usage and per-agent telemetry. | Required |
 | [03-SwarmStudio](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/03-SwarmStudio) | Web hosts the Coordinator and authoritative Blackboard. Researcher, Writer and Reviewer run as separate ASP.NET Core services. Follow their collaboration in the Playground and Aspire traces. | Azure CLI by default, or a Foundry API key; the UI opens without either |
+| [04-CollaborativeAgents](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/04-CollaborativeAgents) | A package-based three-agent console sample: the Researcher sends a Finding to the Writer, and the Coordinator accepts the completed result. | Required |
 
 All samples use an existing Microsoft Foundry deployment and use `AzureCliCredential` by default. Swarm Studio can instead use its optional Aspire API-key secret. No sample falls back to scripted responses.
 

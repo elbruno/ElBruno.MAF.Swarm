@@ -80,7 +80,7 @@ public sealed record SwarmRecordingMetrics(
 public sealed record SwarmRecordedAgentMetrics(
     string AgentName,
     int Turns,
-    int ModelCalls,
+    int? ModelCalls,
     long? InputTokenCount,
     long? OutputTokenCount,
     long? TotalTokenCount,
@@ -93,7 +93,7 @@ public sealed record SwarmRecordingSummary(
     int TaskCount,
     int CompletedTaskCount,
     int TurnCount,
-    int ModelCallCount,
+    int? ModelCallCount,
     int ToolCallCount);
 
 public sealed record SwarmRecording(

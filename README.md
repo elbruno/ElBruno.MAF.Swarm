@@ -111,6 +111,33 @@ static async Task<SwarmResult> WriteArticleAsync(IChatClient client, Cancellatio
 
 Read `result.Status` before using `result.Output`. Success requires final output from the coordinator, no outstanding tasks, and no remaining runnable work. See [the architecture](https://github.com/elbruno/ElBruno.MAF.Swarm/blob/main/docs/architecture.md) for tool behavior, limits, and event details.
 
+## Execution recording
+
+The optional `ElBruno.MAF.Swarm.Recording` project captures a completed Swarm execution in memory. It is opt-in and does not change Core scheduling or create model calls:
+
+```csharp
+using ElBruno.MAF.Swarm.Recording;
+
+var recorder = new SwarmRecorder(new SwarmRecordingOptions
+{
+    Mode = SwarmRecordingMode.IncludeContent
+});
+var recording = recorder.Begin("Write a short introduction.");
+
+var result = await swarm.RunAsync(
+    "Write a short introduction.",
+    recording.Observe,
+    cancellationToken);
+recording.Complete(result);
+
+SwarmRecording snapshot = recording.Snapshot();
+string json = snapshot.ToJson();
+```
+
+Recording modes are `Disabled` (the default), `MetadataOnly`, and `IncludeContent`. `MetadataOnly` excludes objective text, message and generated response content, final output and tool user content. `IncludeContent` captures explicitly supported observable application content. Authentication data, API keys, secrets, connection strings, raw environment values, private reasoning and raw HTTP objects are never captured. User-provided observable text can still contain sensitive information.
+
+The serialized recording includes a schema version, ordered events, elapsed times, agent and task state, final status and available metrics. It is an in-memory snapshot only. Filesystem persistence, import/export, execution History and replay are not implemented yet.
+
 ## Run with Microsoft Foundry
 
 HelloSwarm is the minimal introduction. [FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) runs the article scenario with four real agents sharing one Microsoft Foundry model deployment. Use an existing deployment that supports the **Responses API with function calling** and an account authorized to run inference in the project. The sample connects through `Azure.AI.Projects` (`AIProjectClient` and its project-scoped Responses client) and uses only `AzureCliCredential`. It does not sign in for you.

@@ -136,7 +136,26 @@ string json = snapshot.ToJson();
 
 Recording modes are `Disabled` (the default), `MetadataOnly`, and `IncludeContent`. `MetadataOnly` excludes objective text, message and generated response content, final output and tool user content. `IncludeContent` captures explicitly supported observable application content. Authentication data, API keys, secrets, connection strings, raw environment values, private reasoning and raw HTTP objects are never captured. User-provided observable text can still contain sensitive information.
 
-The serialized recording includes a schema version, ordered events, elapsed times, agent and task state, final status and available metrics. It is an in-memory snapshot only. Filesystem persistence, import/export, execution History and replay are not implemented yet.
+The serialized recording includes a schema version, ordered events, elapsed times, agent and task state, final status and available metrics.
+
+To persist a recording locally, use `JsonSwarmRecordingStore`:
+
+```csharp
+using ElBruno.MAF.Swarm.Recording;
+
+var store = new JsonSwarmRecordingStore();
+await store.SaveAsync(snapshot, cancellationToken);
+
+var recordings = await store.ListAsync(cancellationToken);
+SwarmRecording loaded = await store.LoadAsync(snapshot.Metadata.RecordingId, cancellationToken);
+await store.DeleteAsync(snapshot.Metadata.RecordingId, cancellationToken);
+```
+
+The default directory is `%LOCALAPPDATA%\ElBruno.MAF.Swarm\Recordings\` on Windows. Linux and macOS use their platform local application data location. Pass a custom directory to `new JsonSwarmRecordingStore(directoryPath)`.
+
+The store writes one UTF-8 JSON file per recording with schema version 1. It validates recordings, refuses duplicate identifiers and atomic temporary-file publication. Invalid or unsupported recordings return explicit validation errors. Malformed files do not prevent valid recordings from being listed.
+
+Local JSON files are plaintext. MetadataOnly recordings remain free of objective and generated content. IncludeContent recordings preserve permitted observable content and may contain sensitive user-provided text. Import/export, execution History and replay are not implemented yet.
 
 ## Run with Microsoft Foundry
 

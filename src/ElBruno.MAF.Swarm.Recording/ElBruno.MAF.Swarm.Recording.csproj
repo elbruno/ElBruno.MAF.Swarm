@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>ElBruno.MAF.Swarm.Recording</PackageId>
+    <Description>In-memory execution recording for ElBruno.MAF.Swarm executions.</Description>
+    <PackageTags>ai;agents;swarm;recording;execution</PackageTags>
+    <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ElBruno.MAF.Swarm\ElBruno.MAF.Swarm.csproj" />
+  </ItemGroup>
+</Project>

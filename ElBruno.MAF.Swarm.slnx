@@ -15,6 +15,7 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/ElBruno.MAF.Swarm/ElBruno.MAF.Swarm.csproj" />
+    <Project Path="src/ElBruno.MAF.Swarm.Recording/ElBruno.MAF.Swarm.Recording.csproj" />
     <Project Path="src/ElBruno.MAF.Swarm.Dashboard/ElBruno.MAF.Swarm.Dashboard.csproj" />
   </Folder>
 </Solution>

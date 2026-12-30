@@ -167,6 +167,8 @@ History is available without Foundry credentials or Azure CLI authentication. It
 
 Import/export and replay are not implemented yet.
 
+History is restricted to loopback access in the local Studio host. Remote clients and the independent Observer cannot browse or delete local recordings. Set `ELBRUNO_MAF_SWARM_RECORDINGS` only for isolated local validation or testing to override the default platform recording directory.
+
 ## Run with Microsoft Foundry
 
 HelloSwarm is the minimal introduction. [FoundrySwarm](https://github.com/elbruno/ElBruno.MAF.Swarm/tree/main/samples/02-FoundrySwarm) runs the article scenario with four real agents sharing one Microsoft Foundry model deployment. Use an existing deployment that supports the **Responses API with function calling** and an account authorized to run inference in the project. The sample connects through `Azure.AI.Projects` (`AIProjectClient` and its project-scoped Responses client) and uses only `AzureCliCredential`. It does not sign in for you.

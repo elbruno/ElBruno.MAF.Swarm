@@ -289,6 +289,13 @@ public sealed class SwarmRecordingSession
                 null,
                 normalizedEvents.Count(item => item.EventKind == nameof(SwarmEventKind.ToolCompleted)));
 
+            var timelineDuration = _duration;
+            if (normalizedEvents.Length > 0 &&
+                normalizedEvents[^1].RelativeElapsed > timelineDuration)
+            {
+                timelineDuration = normalizedEvents[^1].RelativeElapsed;
+            }
+
             return new(
                 new(
                     _recordingId,
@@ -297,7 +304,10 @@ public sealed class SwarmRecordingSession
                     _startedAt,
                     _completedAt,
                     _duration,
-                    _status),
+                    _status)
+                {
+                    TimelineDuration = timelineDuration
+                },
                 _options.Mode,
                 agents,
                 normalizedEvents,

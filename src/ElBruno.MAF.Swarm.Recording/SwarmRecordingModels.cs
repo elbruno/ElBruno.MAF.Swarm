@@ -24,7 +24,10 @@ public sealed record SwarmRecordingMetadata(
     DateTimeOffset StartedAt,
     DateTimeOffset? CompletedAt,
     TimeSpan Duration,
-    SwarmRunStatus? Status);
+    SwarmRunStatus? Status)
+{
+    public TimeSpan TimelineDuration { get; init; }
+}
 
 public sealed record SwarmRecordedAgent(
     string Name,
@@ -120,7 +123,24 @@ public sealed record SwarmRecording(
     public static SwarmRecording FromJson(string json)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
-        return JsonSerializer.Deserialize<SwarmRecording>(json, JsonOptions)
-            ?? throw new JsonException("The recording JSON could not be deserialized.");
+        SwarmRecording? recording;
+        try
+        {
+            recording = JsonSerializer.Deserialize<SwarmRecording>(json, JsonOptions);
+        }
+        catch (JsonException error)
+        {
+            throw new SwarmRecordingValidationException("The recording JSON is malformed.", error);
+        }
+
+        if (recording is null)
+        {
+            throw new SwarmRecordingValidationException("The recording JSON could not be deserialized.");
+        }
+
+        return SwarmRecordingValidator.Validate(recording);
     }
+
+    public SwarmRecording Validate()
+        => SwarmRecordingValidator.Validate(this);
 }

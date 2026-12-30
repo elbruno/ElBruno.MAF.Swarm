@@ -155,7 +155,17 @@ The default directory is `%LOCALAPPDATA%\ElBruno.MAF.Swarm\Recordings\` on Windo
 
 The store writes one UTF-8 JSON file per recording with schema version 1. It validates recordings, refuses duplicate identifiers and atomic temporary-file publication. Invalid or unsupported recordings return explicit validation errors. Malformed files do not prevent valid recordings from being listed.
 
-Local JSON files are plaintext. MetadataOnly recordings remain free of objective and generated content. IncludeContent recordings preserve permitted observable content and may contain sensitive user-provided text. Import/export, execution History and replay are not implemented yet.
+Local JSON files are plaintext. MetadataOnly recordings remain free of objective and generated content. IncludeContent recordings preserve permitted observable content and may contain sensitive user-provided text.
+
+## Swarm Studio Execution History
+
+The Playground provides Recording Off, Metadata Only and Full Recording choices. Recording stays opt-in and is frozen while a run is active. Opted-in executions are saved automatically after completion, cancellation or failure.
+
+The History entry lists local recordings newest first. Open a recording for a read-only execution summary, agent states, Blackboard messages, tasks and telemetry. MetadataOnly recordings explain that message content and generated responses were not recorded.
+
+History is available without Foundry credentials or Azure CLI authentication. It never creates a model client or starts a live run. Delete uses an explicit confirmation and removes only the selected local recording.
+
+Import/export and replay are not implemented yet.
 
 ## Run with Microsoft Foundry
 

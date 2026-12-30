@@ -302,6 +302,12 @@ public sealed class JsonSwarmRecordingStore
 
     private static string GetDefaultDirectory()
     {
+        var overrideDirectory = Environment.GetEnvironmentVariable(
+            "ELBRUNO_MAF_SWARM_RECORDINGS");
+        if (!string.IsNullOrWhiteSpace(overrideDirectory))
+        {
+            return Path.GetFullPath(overrideDirectory);
+        }
         var localAppData = Environment.GetFolderPath(
             Environment.SpecialFolder.LocalApplicationData);
         if (string.IsNullOrWhiteSpace(localAppData))

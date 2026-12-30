@@ -80,15 +80,18 @@ internal static class SwarmRecordingValidator
         var timeline = metadata.TimelineDuration;
         if (timeline == TimeSpan.Zero)
         {
-            timeline = lastElapsed > metadata.Duration ? lastElapsed : metadata.Duration;
+            timeline = metadata.Duration > lastElapsed ? metadata.Duration : lastElapsed;
         }
-        if (timeline < metadata.Duration)
+        else
         {
-            throw new SwarmRecordingValidationException("The recording timeline duration is invalid.");
-        }
-        if (timeline < lastElapsed)
-        {
-            timeline = lastElapsed;
+            if (timeline < metadata.Duration)
+            {
+                timeline = metadata.Duration;
+            }
+            if (timeline < lastElapsed)
+            {
+                timeline = lastElapsed;
+            }
         }
 
         var normalizedMetadata = metadata with { TimelineDuration = timeline };

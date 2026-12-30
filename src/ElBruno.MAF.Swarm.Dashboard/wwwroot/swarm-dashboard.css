@@ -319,6 +319,8 @@ html[data-sd-theme="dark"] .sd-studio { color-scheme: dark; }
 .sd-history__message { margin:6px 0; }
 .sd-history__notice { margin-top:18px;padding:12px;border:1px solid var(--sd-border);border-radius:var(--sd-radius); }
 @media (max-width:900px){.sd-history__row{grid-template-columns:1fr 2fr}.sd-history__row>span:nth-child(n+3){display:none}.sd-history__detail{padding:20px 12px}.sd-history__header{height:auto;min-height:72px;flex-wrap:wrap}}
+@media (max-width:500px){.sd-recording-control .sd-segmented{display:grid;grid-template-columns:1fr}.sd-recording-control .sd-segmented button{width:100%;white-space:normal}.sd-playground__team{max-height:none}}
+@media (max-width:500px){html,body,.sd-studio{max-width:100%;overflow-x:hidden}.sd-header{min-width:0}.sd-header .sd-segmented{max-width:100%}}
 
 /* Panels */
 .sd-panel, .sd-board {

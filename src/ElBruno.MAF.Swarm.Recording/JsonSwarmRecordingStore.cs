@@ -164,89 +164,39 @@ public sealed class JsonSwarmRecordingStore
                 await using var stream = new FileStream(
                     path, FileMode.Open, FileAccess.Read, FileShare.Read,
                     4096, FileOptions.Asynchronous | FileOptions.SequentialScan);
-                using var document = await JsonDocument.ParseAsync(
-                    stream, cancellationToken: cancellationToken).ConfigureAwait(false);
-                var root = document.RootElement;
-                if (!TryReadMetadata(root, out var metadata) ||
-                    !metadata.TryGetProperty("RecordingId", out var idElement) ||
-                    !Guid.TryParse(idElement.GetString(), out var recordingId) ||
-                    recordingId == Guid.Empty ||
-                    recordingId != fileId)
+                var projection = await JsonSerializer.DeserializeAsync<SwarmRecordingListProjection>(
+                    stream,
+                    new JsonSerializerOptions
+                    {
+                        Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+                    },
+                    cancellationToken).ConfigureAwait(false);
+                if (projection?.Metadata is null ||
+                    projection.Metadata.SchemaVersion != 1 ||
+                    projection.Metadata.RecordingId == Guid.Empty ||
+                    projection.Metadata.RecordingId != fileId ||
+                    projection.Summary is null)
                 {
                     continue;
                 }
-
-                var summary = root.TryGetProperty("Summary", out var summaryElement)
-                    ? summaryElement
-                    : default;
-                var metrics = root.TryGetProperty("Metrics", out var metricsElement)
-                    ? metricsElement
-                    : default;
-                var mode = root.TryGetProperty("Mode", out var modeElement)
-                    ? modeElement.GetString()
+                var objective = projection.Mode == SwarmRecordingMode.IncludeContent
+                    ? CreatePreview(projection.Objective)
                     : null;
 
-                var status = metadata.TryGetProperty("Status", out var statusElement) &&
-                    statusElement.ValueKind == JsonValueKind.String &&
-                    Enum.TryParse<SwarmRunStatus>(statusElement.GetString(), out var parsedStatus)
-                        ? parsedStatus
-                        : (SwarmRunStatus?)null;
-                var runId = metadata.TryGetProperty("RunId", out var runElement) &&
-                    runElement.ValueKind == JsonValueKind.String &&
-                    Guid.TryParse(runElement.GetString(), out var parsedRun)
-                        ? parsedRun
-                        : (Guid?)null;
-                var started = metadata.GetProperty("StartedAt").GetDateTimeOffset();
-                var completed = metadata.TryGetProperty("CompletedAt", out var completedElement) &&
-                    completedElement.ValueKind == JsonValueKind.String
-                        ? completedElement.GetDateTimeOffset()
-                        : (DateTimeOffset?)null;
-                var durationText = metadata.GetProperty("Duration").GetString();
-                var duration = TimeSpan.TryParse(durationText, out var parsedDuration)
-                    ? parsedDuration
-                    : TimeSpan.Zero;
-                var objective = mode == nameof(SwarmRecordingMode.IncludeContent) &&
-                    root.TryGetProperty("Objective", out var objectiveElement) &&
-                    objectiveElement.ValueKind == JsonValueKind.String
-                        ? CreatePreview(objectiveElement.GetString())
-                        : null;
-
                 result.Add(new(
-                    recordingId,
-                    runId,
-                    status,
-                    started,
-                    completed,
-                    duration,
-                    Enum.TryParse<SwarmRecordingMode>(mode, out var parsedMode)
-                        ? parsedMode
-                        : SwarmRecordingMode.Disabled,
-                    summary.ValueKind == JsonValueKind.Object &&
-                    summary.TryGetProperty("AgentCount", out var agentCount)
-                        ? agentCount.GetInt32()
-                        : 0,
-                    summary.ValueKind == JsonValueKind.Object &&
-                    summary.TryGetProperty("TaskCount", out var taskCount)
-                        ? taskCount.GetInt32()
-                        : 0,
-                    summary.ValueKind == JsonValueKind.Object &&
-                    summary.TryGetProperty("CompletedTaskCount", out var completedTasks)
-                        ? completedTasks.GetInt32()
-                        : 0,
-                    summary.ValueKind == JsonValueKind.Object &&
-                    summary.TryGetProperty("MessageCount", out var messageCount)
-                        ? messageCount.GetInt32()
-                        : 0,
-                    metrics.ValueKind == JsonValueKind.Object &&
-                    metrics.TryGetProperty("TotalTokenCount", out var totalTokens) &&
-                    totalTokens.ValueKind == JsonValueKind.Number
-                        ? totalTokens.GetInt64()
-                        : null,
-                    summary.ValueKind == JsonValueKind.Object &&
-                    summary.TryGetProperty("ModelCallCount", out var modelCalls) &&
-                    modelCalls.ValueKind == JsonValueKind.Number
-                        ? modelCalls.GetInt32()
-                        : null,
+                    projection.Metadata.RecordingId,
+                    projection.Metadata.RunId,
+                    projection.Metadata.Status,
+                    projection.Metadata.StartedAt,
+                    projection.Metadata.CompletedAt,
+                    projection.Metadata.Duration,
+                    projection.Mode,
+                    projection.Summary.AgentCount,
+                    projection.Summary.TaskCount,
+                    projection.Summary.CompletedTaskCount,
+                    projection.Summary.MessageCount,
+                    projection.Metrics?.TotalTokenCount,
+                    projection.Summary.ModelCallCount,
                     fileInfo.Length,
                     objective));
             }
@@ -332,6 +282,15 @@ public sealed class JsonSwarmRecordingStore
         }
         const int limit = 160;
         return objective.Length <= limit ? objective : objective[..limit];
+    }
+
+    private sealed record SwarmRecordingListProjection
+    {
+        public SwarmRecordingMetadata? Metadata { get; init; }
+        public SwarmRecordingMode Mode { get; init; }
+        public SwarmRecordingSummary? Summary { get; init; }
+        public SwarmRecordingMetrics? Metrics { get; init; }
+        public string? Objective { get; init; }
     }
 
     private static string GetDefaultDirectory()

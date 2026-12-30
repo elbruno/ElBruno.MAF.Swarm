@@ -1,0 +1,202 @@
+@page "/history"
+@page "/history/{RecordingId:guid}"
+@using ElBruno.MAF.Swarm.Recording
+@inject StudioRecordingLifecycle Recording
+@inject NavigationManager Navigation
+@inject IJSRuntime JS
+
+<PageTitle>Execution History - Swarm Studio</PageTitle>
+
+<div class="sd-history" data-sd-theme="Light">
+    <header class="sd-history__header">
+        <div class="sd-brand">
+            <img src="@SwarmDashboardImages.Logo" alt="" />
+            <span class="sd-brand__title">Swarm Studio</span>
+        </div>
+        <nav aria-label="Studio navigation" class="sd-segmented">
+            <button type="button" @onclick="OpenPlayground">Playground</button>
+            <button type="button" class="sd-segmented--on" aria-current="page">History</button>
+        </nav>
+        <span class="sd-header__spacer"></span>
+        @if (_invalidCount > 0)
+        {
+            <span class="sd-chip sd-chip--warning">@_invalidCount recordings could not be read</span>
+        }
+        <button type="button" class="sd-button" @onclick="RefreshAsync">Refresh</button>
+    </header>
+
+    @if (_loaded is not null)
+    {
+        <main class="sd-history__detail">
+            <button type="button" class="sd-link-button" @onclick="BackToHistory">&larr; Back to History</button>
+            <div class="sd-history__detail-heading">
+                <div>
+                    <span class="sd-history__badge">Recorded execution</span>
+                    <h1>@(_loaded.Mode == ElBruno.MAF.Swarm.Recording.SwarmRecordingMode.IncludeContent ? _loaded.Objective ?? "Recorded objective" : "Metadata-only execution")</h1>
+                </div>
+                <button type="button" class="sd-button sd-button--danger" @onclick="OpenDelete">Delete</button>
+            </div>
+            <dl class="sd-history__summary">
+                <div><dt>Status</dt><dd>@(_loaded.Metadata.Status?.ToString() ?? "Unknown")</dd></div>
+                <div><dt>Started</dt><dd>@_loaded.Metadata.StartedAt.ToLocalTime().ToString("g")</dd></div>
+                <div><dt>Original duration</dt><dd>@FormatDuration(_loaded.Metadata.Duration)</dd></div>
+                <div><dt>Recording mode</dt><dd>@_loaded.Mode</dd></div>
+                <div><dt>Messages</dt><dd>@_loaded.Summary.MessageCount</dd></div>
+                <div><dt>Tasks</dt><dd>@_loaded.Summary.CompletedTaskCount / @_loaded.Summary.TaskCount completed</dd></div>
+                <div><dt>Turns</dt><dd>@_loaded.Summary.TurnCount</dd></div>
+            </dl>
+
+            @if (_loaded.Mode == ElBruno.MAF.Swarm.Recording.SwarmRecordingMode.IncludeContent)
+            {
+                <section class="sd-history__section">
+                    <h2>Agents</h2>
+                    <div class="sd-history__agents">
+                        @foreach (var agent in _loaded.Agents)
+                        {
+                            <article><strong>@agent.Name</strong><span>@agent.FinalState</span><small>@agent.Turns turns</small></article>
+                        }
+                    </div>
+                </section>
+                <section class="sd-history__section">
+                    <h2>Blackboard</h2>
+                    @foreach (var message in _loaded.Messages)
+                    {
+                        <article class="sd-history__message">
+                            <strong>@message.Sender</strong>
+                            <span>@message.Type</span>
+                            <div style="white-space:pre-wrap;overflow-wrap:anywhere">@message.Content</div>
+                        </article>
+                    }
+                </section>
+                <section class="sd-history__section">
+                    <h2>Tasks</h2>
+                    @foreach (var task in _loaded.Tasks)
+                    {
+                        <article><strong>@task.Content</strong><span>@task.Owner ?? "Unassigned"</span><small>@task.State</small></article>
+                    }
+                </section>
+                @if (!string.IsNullOrWhiteSpace(_loaded.FinalOutput))
+                {
+                    <section class="sd-history__section">
+                        <h2>Final output</h2>
+                        <div class="sd-markdown" style="white-space:pre-wrap">@_loaded.FinalOutput</div>
+                    </section>
+                }
+            }
+            else
+            {
+                <section class="sd-history__notice">Message content and generated responses were not recorded.</section>
+            }
+        </main>
+
+        <dialog id="history-delete-dialog" @ref="_deleteDialog" class="sd-dialog" aria-label="Delete recording">
+            <header class="sd-dialog__header"><h2>Delete recording?</h2></header>
+            <div class="sd-dialog__content">This will permanently delete the selected recording from this machine.</div>
+            <footer>
+                <form method="dialog"><button class="sd-button">Cancel</button></form>
+                <button type="button" class="sd-button sd-button--danger" @onclick="ConfirmDelete">Delete</button>
+            </footer>
+        </dialog>
+    }
+    else
+    {
+        <main class="sd-history__list">
+            <h1>Execution History</h1>
+            <p class="sd-muted">Review previous swarm executions stored on this machine.</p>
+            @if (_loading)
+            {
+                <p role="status">Loading recordings...</p>
+            }
+            else if (_items.Count == 0)
+            {
+                <section class="sd-history__empty">
+                    <img src="@SwarmDashboardImages.CoordinatorBee" alt="" />
+                    <h2>No recordings yet</h2>
+                    <p>Enable recording in Playground to save your next swarm execution.</p>
+                    <button type="button" class="sd-button" @onclick="OpenPlayground">Go to Playground</button>
+                </section>
+            }
+            else
+            {
+                <div class="sd-history__table" role="table" aria-label="Recorded executions">
+                    @foreach (var item in _items)
+                    {
+                        <button type="button" class="sd-history__row" @onclick="() => OpenHistory(item.RecordingId)">
+                            <span><strong>@FormatDate(item.StartedAt)</strong><small>@item.Status</small></span>
+                            <span>@(item.Mode == ElBruno.MAF.Swarm.Recording.SwarmRecordingMode.IncludeContent ? item.ObjectivePreview ?? "Recorded objective" : "Metadata-only execution")</span>
+                            <span>@item.AgentCount agents · @item.CompletedTaskCount / @item.TaskCount tasks</span>
+                            <span>@FormatDuration(item.Duration)</span>
+                            <span>@(item.TotalTokenCount?.ToString("N0") ?? "N/A") tokens</span>
+                        </button>
+                    }
+                </div>
+            }
+        </main>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid? RecordingId { get; set; }
+    private readonly List<SwarmRecordingInfo> _items = [];
+    private SwarmRecording? _loaded;
+    private int _invalidCount;
+    private bool _loading = true;
+    private ElementReference _deleteDialog;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await RefreshAsync();
+    }
+
+    private async Task RefreshAsync()
+    {
+        _loading = true;
+        var items = await Recording.Store.ListAsync();
+        _items.Clear();
+        _items.AddRange(items);
+        _loaded = null;
+        if (RecordingId is { } id)
+        {
+            try
+            {
+                _loaded = await Recording.Store.LoadAsync(id);
+            }
+            catch
+            {
+                _invalidCount++;
+                RecordingId = null;
+            }
+        }
+        _loading = false;
+    }
+
+    private void OpenPlayground() => Navigation.NavigateTo("/");
+    private void OpenHistory(Guid id) => Navigation.NavigateTo($"/history/{id:N}");
+    private void BackToHistory() => Navigation.NavigateTo("/history");
+
+    private async Task OpenDelete()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("eval",
+                "document.getElementById('history-delete-dialog')?.showModal()");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task ConfirmDelete()
+    {
+        if (RecordingId is { } id)
+        {
+            await Recording.Store.DeleteAsync(id);
+        }
+        Navigation.NavigateTo("/history");
+    }
+
+    private static string FormatDate(DateTimeOffset value) =>
+        value.ToLocalTime().ToString("MMM d, yyyy HH:mm");
+    private static string FormatDuration(TimeSpan value) =>
+        value.TotalHours >= 1 ? value.ToString(@"h\:mm\:ss") : value.ToString(@"mm\:ss");
+}

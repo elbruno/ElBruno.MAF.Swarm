@@ -27,6 +27,22 @@ internal static class SwarmRecordingValidator
         {
             throw new SwarmRecordingValidationException("The recording mode is invalid.");
         }
+        if (recording.Mode == SwarmRecordingMode.Disabled)
+        {
+            throw new SwarmRecordingValidationException("Disabled recordings cannot be persisted.");
+        }
+        if (recording.Mode == SwarmRecordingMode.MetadataOnly)
+        {
+            if (recording.Objective is not null ||
+                recording.FinalOutput is not null ||
+                recording.Agents.Any(agent => agent.FinalOutput is not null) ||
+                recording.Messages.Any(message => message.Content is not null) ||
+                recording.Tasks.Any(task => task.Content is not null) ||
+                recording.Events.Any(evt => evt.Output is not null))
+            {
+                throw new SwarmRecordingValidationException("Metadata-only recordings contain prohibited content.");
+            }
+        }
 
         if (recording.Agents.IsDefault ||
             recording.Events.IsDefault ||
@@ -40,7 +56,8 @@ internal static class SwarmRecordingValidator
         TimeSpan elapsed = TimeSpan.Zero;
         foreach (var recordedEvent in recording.Events)
         {
-            if (recordedEvent.SequenceNumber <= 0 || recordedEvent.SequenceNumber < sequence)
+            if (recordedEvent.SequenceNumber <= 0 ||
+                (sequence != 0 && recordedEvent.SequenceNumber <= sequence))
             {
                 throw new SwarmRecordingValidationException("Recording event sequence numbers are invalid.");
             }

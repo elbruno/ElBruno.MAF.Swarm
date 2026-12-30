@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\ElBruno.MAF.Swarm\ElBruno.MAF.Swarm.csproj" />
     <ProjectReference Include="..\..\..\src\ElBruno.MAF.Swarm.Dashboard\ElBruno.MAF.Swarm.Dashboard.csproj" />
+    <ProjectReference Include="..\..\..\src\ElBruno.MAF.Swarm.Recording\ElBruno.MAF.Swarm.Recording.csproj" />
     <ProjectReference Include="..\SwarmStudio.ServiceDefaults\SwarmStudio.ServiceDefaults.csproj" />
     <ProjectReference Include="..\SwarmStudio.WorkerDefaults\SwarmStudio.WorkerDefaults.csproj" />
   </ItemGroup>

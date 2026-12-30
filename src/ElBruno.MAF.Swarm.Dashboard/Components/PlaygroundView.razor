@@ -3,6 +3,12 @@
 <div class="sd-playground">
     <section class="sd-playground__team" aria-label="Your swarm">
         <h2>Your swarm</h2>
+        @if (RecordingMode != SwarmStudioRecordingMode.Disabled && State.IsActive)
+        {
+            <span class="sd-recording-indicator" role="status" aria-label="Recording">
+                <span aria-hidden="true"></span> Recording
+            </span>
+        }
         <ul>
             @foreach (var agent in State.Agents)
             {
@@ -65,6 +71,23 @@
                 {
                     <button type="button" class="sd-button" disabled="@(State.IsActive || !CanRestore)" @onclick="OnRestore">Restore template</button>
                 }
+
+                <fieldset class="sd-recording-control" disabled="@RecordingFrozen">
+                    <legend>Recording</legend>
+                    <div class="sd-segmented" role="radiogroup" aria-label="Recording mode">
+                        <button type="button" class="@RecordingClass(SwarmStudioRecordingMode.Disabled)" aria-pressed="@RecordingPressed(SwarmStudioRecordingMode.Disabled)" @onclick="() => SetRecording(SwarmStudioRecordingMode.Disabled)">Recording Off</button>
+                        <button type="button" class="@RecordingClass(SwarmStudioRecordingMode.MetadataOnly)" aria-pressed="@RecordingPressed(SwarmStudioRecordingMode.MetadataOnly)" @onclick="() => SetRecording(SwarmStudioRecordingMode.MetadataOnly)">Metadata Only</button>
+                        <button type="button" class="@RecordingClass(SwarmStudioRecordingMode.IncludeContent)" aria-pressed="@RecordingPressed(SwarmStudioRecordingMode.IncludeContent)" @onclick="() => SetRecording(SwarmStudioRecordingMode.IncludeContent)">Full Recording</button>
+                    </div>
+                    <p class="sd-muted">
+                        @(RecordingMode switch
+                        {
+                            SwarmStudioRecordingMode.MetadataOnly => "Save execution metrics and activity without message content.",
+                            SwarmStudioRecordingMode.IncludeContent => "Save messages, tasks, generated responses and execution metrics. Recordings are stored locally as plaintext and may contain sensitive information.",
+                            _ => "Don't save this execution."
+                        })
+                    </p>
+                </fieldset>
             </div>
             }
         </section>
@@ -153,6 +176,16 @@
     [Parameter] public string? Note { get; set; }
     [Parameter] public EventCallback OnCollaboration { get; set; }
     [Parameter] public EventCallback OnConversation { get; set; }
+    [Parameter] public SwarmStudioRecordingMode RecordingMode { get; set; } = SwarmStudioRecordingMode.Disabled;
+    [Parameter] public EventCallback<SwarmStudioRecordingMode> RecordingModeChanged { get; set; }
+    [Parameter] public bool RecordingFrozen { get; set; }
+
+    private string? RecordingClass(SwarmStudioRecordingMode mode) =>
+        RecordingMode == mode ? "sd-segmented--on" : null;
+    private string RecordingPressed(SwarmStudioRecordingMode mode) =>
+        RecordingMode == mode ? "true" : "false";
+    private Task SetRecording(SwarmStudioRecordingMode mode) =>
+        RecordingFrozen ? Task.CompletedTask : RecordingModeChanged.InvokeAsync(mode);
 
     private string? Output => State is { Phase: SwarmStudioPhase.Finished, Status: SwarmRunStatus.Completed } ? State.Output : null;
 

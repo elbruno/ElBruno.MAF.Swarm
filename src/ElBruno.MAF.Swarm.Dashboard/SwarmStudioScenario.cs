@@ -5,6 +5,9 @@ namespace ElBruno.MAF.Swarm.Dashboard;
 /// <summary>Where the agent runs relative to the Swarm runtime, not where its model runs.</summary>
 public enum SwarmExecutionOrigin { Unknown, InProcess, RemoteService, ExternalAgent }
 
+/// <summary>Studio recording selection. It is kept separate from the reusable Dashboard package.</summary>
+public enum SwarmStudioRecordingMode { Disabled, MetadataOnly, IncludeContent }
+
 /// <summary>Host-approved display labels. A deployment alias does not identify a provider's model revision.</summary>
 public sealed record SwarmAgentExecution(SwarmExecutionOrigin Origin, string? Service = null,
     string? Deployment = null, string? Provider = null);

@@ -15,6 +15,10 @@
                 <button type="button" class="@ModeClass(Mode.Playground)" aria-pressed="@ModePressed(Mode.Playground)" @onclick="ShowPlayground">Playground</button>
                 <button type="button" class="@ModeClass(Mode.Presentation)" aria-pressed="@ModePressed(Mode.Presentation)" @onclick="ShowPresentation">Presentation</button>
                 <button type="button" class="@ModeClass(Mode.Developer)" aria-pressed="@ModePressed(Mode.Developer)" @onclick="ShowDeveloper">Developer</button>
+                @if (OnHistory.HasDelegate)
+                {
+                    <button type="button" class="@ModeClass(Mode.History)" aria-pressed="@ModePressed(Mode.History)" @onclick="ShowHistory">History</button>
+                }
             </div>
 
             @* Handled in JavaScript so the browser sees the click as the user gesture fullscreen requires. *@
@@ -100,7 +104,9 @@
                 <PlaygroundView State="state" Templates="_templates" Selected="_selected" OnSelectTemplate="SelectTemplate"
                                 Prompt="@Prompt()" PromptChanged="EditPrompt" OnCustom="SelectCustom"
                                 CanRestore="@(_selected is { } template && Prompt() != template.Objective)" OnRestore="RestoreTemplate"
-                                Note="@Provider?.Note" OnCollaboration="ShowPresentation" OnConversation="ShowDeveloper" />
+                                Note="@Provider?.Note" OnCollaboration="ShowPresentation" OnConversation="ShowDeveloper"
+                                RecordingMode="RecordingMode" RecordingModeChanged="RecordingModeChanged"
+                                RecordingFrozen="@(state.IsActive)" />
             }
             else if (_mode == Mode.Developer)
             {
@@ -127,7 +133,7 @@
     private Timer? _clock;
     private IJSObjectReference? _module;
     private DotNetObjectReference<SwarmStudioDashboard>? _self;
-    private enum Mode { Playground, Presentation, Developer }
+    private enum Mode { Playground, Presentation, Developer, History }
     private Mode _mode;
     private string? _selectedAgent;
     private Guid? _selectedMessage;
@@ -153,6 +159,9 @@
     [Parameter] public SwarmDashboardTheme DefaultTheme { get; set; } = SwarmDashboardTheme.Dark;
     /// <summary>Set by the host when its telemetry may export prompts and responses. Shows a warning chip; it does not change telemetry.</summary>
     [Parameter] public bool SensitiveTelemetry { get; set; }
+    [Parameter] public EventCallback OnHistory { get; set; }
+    [Parameter] public SwarmStudioRecordingMode RecordingMode { get; set; } = SwarmStudioRecordingMode.Disabled;
+    [Parameter] public EventCallback<SwarmStudioRecordingMode> RecordingModeChanged { get; set; }
 
     private static readonly SwarmDashboardTheme[] Themes = [SwarmDashboardTheme.Light, SwarmDashboardTheme.Dark, SwarmDashboardTheme.System];
     private SwarmDashboardTheme _theme;
@@ -257,6 +266,11 @@
     private void ShowPlayground() => _mode = Mode.Playground;
     private void ShowPresentation() => _mode = Mode.Presentation;
     private void ShowDeveloper() => _mode = Mode.Developer;
+    private Task ShowHistory()
+    {
+        _mode = Mode.History;
+        return OnHistory.InvokeAsync();
+    }
 
     private void SelectTemplate(SwarmObjectiveTemplate template)
     {

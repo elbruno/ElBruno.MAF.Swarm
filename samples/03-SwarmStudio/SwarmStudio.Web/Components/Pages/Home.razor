@@ -1,8 +1,42 @@
 @page "/"
 @inject StudioSwarm Studio
 @inject StudioTelemetry Telemetry
+@inject StudioRecordingLifecycle Recording
+@inject NavigationManager Navigation
 
 <PageTitle>Swarm Studio</PageTitle>
 
-<SwarmStudioDashboard Scenario="Studio.Scenario" Templates="Studio.Templates" Provider="Studio.Provider"
-                      DefaultTheme="SwarmDashboardTheme.Light" SensitiveTelemetry="Telemetry.SensitiveData" />
+<SwarmStudioDashboard Scenario="RecordingScenario" Templates="Studio.Templates" Provider="Studio.Provider"
+                      DefaultTheme="SwarmDashboardTheme.Light" SensitiveTelemetry="Telemetry.SensitiveData"
+                      RecordingMode="_recordingMode" RecordingModeChanged="SetRecordingMode" OnHistory="OpenHistory" />
+
+@if (!string.IsNullOrWhiteSpace(Recording.StatusMessage))
+{
+    <div class="sd-recording-notification" role="status">
+        @Recording.StatusMessage
+        @if (Recording.SavedRecordingId is { } id)
+        {
+            <button type="button" class="sd-link-button" @onclick="() => OpenHistory(id)">View in History</button>
+        }
+    </div>
+}
+
+@code {
+    private SwarmStudioRecordingMode _recordingMode = SwarmStudioRecordingMode.Disabled;
+
+    private SwarmStudioScenario RecordingScenario =>
+        Studio.Scenario with
+        {
+            RunAsync = request => Recording.ExecuteAsync(Studio.Scenario.RunAsync, request)
+        };
+
+    private Task SetRecordingMode(SwarmStudioRecordingMode mode)
+    {
+        _recordingMode = mode;
+        Recording.SetMode(mode);
+        return Task.CompletedTask;
+    }
+
+    private void OpenHistory() => Navigation.NavigateTo("/history");
+    private void OpenHistory(Guid id) => Navigation.NavigateTo($"/history/{id:N}");
+}

@@ -22,6 +22,7 @@ public sealed record SwarmRecordingInfo(
 public sealed class JsonSwarmRecordingStore
 {
     private readonly string _root;
+    public int InvalidRecordingCount { get; private set; }
 
     public JsonSwarmRecordingStore()
         : this(GetDefaultDirectory()) { }
@@ -139,6 +140,7 @@ public sealed class JsonSwarmRecordingStore
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        InvalidRecordingCount = 0;
         if (!Directory.Exists(_root))
         {
             return [];
@@ -151,6 +153,7 @@ public sealed class JsonSwarmRecordingStore
             var name = Path.GetFileName(path);
             if (!Guid.TryParseExact(Path.GetFileNameWithoutExtension(name), "N", out var fileId))
             {
+                InvalidRecordingCount++;
                 continue;
             }
             if (HasReparsePoint(path))
@@ -202,15 +205,19 @@ public sealed class JsonSwarmRecordingStore
             }
             catch (IOException)
             {
+                InvalidRecordingCount++;
             }
             catch (UnauthorizedAccessException)
             {
+                InvalidRecordingCount++;
             }
             catch (JsonException)
             {
+                InvalidRecordingCount++;
             }
             catch (InvalidOperationException)
             {
+                InvalidRecordingCount++;
             }
         }
 

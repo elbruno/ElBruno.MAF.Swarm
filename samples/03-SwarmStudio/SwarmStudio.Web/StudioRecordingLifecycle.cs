@@ -1,6 +1,7 @@
 using ElBruno.MAF.Swarm;
 using ElBruno.MAF.Swarm.Dashboard;
 using ElBruno.MAF.Swarm.Recording;
+using System.Diagnostics;
 
 namespace SwarmStudio.Web;
 
@@ -9,6 +10,7 @@ public sealed class StudioRecordingLifecycle
     private readonly Lock _gate = new();
     private SwarmStudioRecordingMode _mode = SwarmStudioRecordingMode.Disabled;
     private SwarmRecordingSession? _active;
+    private readonly Stopwatch _executionClock = new();
 
     public StudioRecordingLifecycle(JsonSwarmRecordingStore? store = null)
     {
@@ -19,6 +21,10 @@ public sealed class StudioRecordingLifecycle
 
     public string? StatusMessage { get; private set; }
     public Guid? SavedRecordingId { get; private set; }
+    public SwarmStudioRecordingMode SelectedMode
+    {
+        get { lock (_gate) { return _mode; } }
+    }
     public event Action? Changed;
 
     public void SetMode(SwarmStudioRecordingMode mode)
@@ -61,6 +67,7 @@ public sealed class StudioRecordingLifecycle
             return await run(request).ConfigureAwait(false);
         }
         Changed?.Invoke();
+        _executionClock.Restart();
 
         var observedRequest = session is null
             ? request
@@ -80,14 +87,14 @@ public sealed class StudioRecordingLifecycle
         }
         catch (OperationCanceledException)
         {
-            session?.Cancel(TimeSpan.Zero);
-            await PersistAsync(session).ConfigureAwait(false);
+            session?.Cancel(_executionClock.Elapsed);
+            await PersistAsync(session, SwarmRunStatus.Cancelled).ConfigureAwait(false);
             throw;
         }
         catch (Exception)
         {
-            session?.Fail(TimeSpan.Zero);
-            await PersistAsync(session).ConfigureAwait(false);
+            session?.Fail(_executionClock.Elapsed);
+            await PersistAsync(session, SwarmRunStatus.Failed).ConfigureAwait(false);
             throw;
         }
         finally
@@ -96,11 +103,11 @@ public sealed class StudioRecordingLifecycle
         }
 
         session?.Complete(result);
-        await PersistAsync(session).ConfigureAwait(false);
+        await PersistAsync(session, result.Status).ConfigureAwait(false);
         return result;
     }
 
-    private async Task PersistAsync(SwarmRecordingSession? session)
+    private async Task PersistAsync(SwarmRecordingSession? session, SwarmRunStatus status)
     {
         if (session is null)
         {
@@ -120,7 +127,12 @@ public sealed class StudioRecordingLifecycle
         {
             lock (_gate)
             {
-                StatusMessage = "Execution completed, but the recording could not be saved.";
+                StatusMessage = status switch
+                {
+                    SwarmRunStatus.Cancelled => "Execution was cancelled, but the recording could not be saved.",
+                    SwarmRunStatus.Failed or SwarmRunStatus.TimedOut => "Execution failed, and the recording could not be saved.",
+                    _ => "Execution completed, but the recording could not be saved."
+                };
                 SavedRecordingId = null;
             }
         }

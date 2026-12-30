@@ -24,6 +24,11 @@
 @code {
     private SwarmStudioRecordingMode _recordingMode = SwarmStudioRecordingMode.Disabled;
 
+    protected override void OnInitialized()
+    {
+        _recordingMode = Recording.SelectedMode;
+    }
+
     private SwarmStudioScenario RecordingScenario =>
         Studio.Scenario with
         {

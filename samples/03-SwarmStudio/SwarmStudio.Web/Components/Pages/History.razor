@@ -1,6 +1,8 @@
 @page "/history"
 @page "/history/{RecordingId:guid}"
 @using ElBruno.MAF.Swarm.Recording
+@using ElBruno.MAF.Swarm.Dashboard
+@using ElBruno.MAF.Swarm.Dashboard.Components
 @inject StudioRecordingLifecycle Recording
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
@@ -45,6 +47,16 @@
                 <div><dt>Tasks</dt><dd>@_loaded.Summary.CompletedTaskCount / @_loaded.Summary.TaskCount completed</dd></div>
                 <div><dt>Turns</dt><dd>@_loaded.Summary.TurnCount</dd></div>
             </dl>
+
+            @if (_historicalState is not null)
+            {
+                <section class="sd-history__developer" aria-label="Historical Developer Dashboard">
+                    <DeveloperView State="_historicalState" SelectedAgent="@_selectedAgent"
+                                   SelectedMessage="_selectedMessage" Now="_historicalNow"
+                                   OnSelectAgent="SelectHistoricalAgent" OnSelectMessage="SelectHistoricalMessage"
+                                   OnRun="@(default(EventCallback))" />
+                </section>
+            }
 
             @if (_loaded.Mode == ElBruno.MAF.Swarm.Recording.SwarmRecordingMode.IncludeContent)
             {
@@ -96,6 +108,10 @@
                 <form method="dialog"><button class="sd-button">Cancel</button></form>
                 <button type="button" class="sd-button sd-button--danger" @onclick="ConfirmDelete">Delete</button>
             </footer>
+            @if (!string.IsNullOrWhiteSpace(_deleteError))
+            {
+                <p role="alert" class="sd-muted">@_deleteError</p>
+            }
         </dialog>
     }
     else
@@ -141,6 +157,11 @@
     private SwarmRecording? _loaded;
     private int _invalidCount;
     private bool _loading = true;
+    private string? _deleteError;
+    private SwarmDashboardState? _historicalState;
+    private string? _selectedAgent;
+    private Guid? _selectedMessage;
+    private static DateTimeOffset _historicalNow = DateTimeOffset.UtcNow;
     private ElementReference _deleteDialog;
 
     protected override async Task OnParametersSetAsync()
@@ -152,14 +173,19 @@
     {
         _loading = true;
         var items = await Recording.Store.ListAsync();
+        _invalidCount = Recording.Store.InvalidRecordingCount;
         _items.Clear();
         _items.AddRange(items);
         _loaded = null;
+        _historicalState = null;
         if (RecordingId is { } id)
         {
             try
             {
                 _loaded = await Recording.Store.LoadAsync(id);
+                _historicalState = HistoricalProjection.Create(_loaded);
+                _selectedAgent = null;
+                _selectedMessage = null;
             }
             catch
             {
@@ -173,13 +199,16 @@
     private void OpenPlayground() => Navigation.NavigateTo("/");
     private void OpenHistory(Guid id) => Navigation.NavigateTo($"/history/{id:N}");
     private void BackToHistory() => Navigation.NavigateTo("/history");
+    private void SelectHistoricalAgent(string? agent) => _selectedAgent = agent;
+    private void SelectHistoricalMessage(Guid id) => _selectedMessage = id;
 
     private async Task OpenDelete()
     {
         try
         {
-            await JS.InvokeVoidAsync("eval",
-                "document.getElementById('history-delete-dialog')?.showModal()");
+            await using var module = await JS.InvokeAsync<IJSObjectReference>(
+                "import", "/_content/ElBruno.MAF.Swarm.Dashboard/swarm-dashboard.js");
+            await module.InvokeVoidAsync("showDocument", _deleteDialog);
         }
         catch (JSDisconnectedException)
         {
@@ -190,7 +219,16 @@
     {
         if (RecordingId is { } id)
         {
-            await Recording.Store.DeleteAsync(id);
+            try
+            {
+                await Recording.Store.DeleteAsync(id);
+                _deleteError = null;
+            }
+            catch
+            {
+                _deleteError = "The recording could not be deleted. It remains in History.";
+                return;
+            }
         }
         Navigation.NavigateTo("/history");
     }

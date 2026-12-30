@@ -29,6 +29,21 @@ builder.Services.AddSingleton(services => StudioFoundry.Configure(builder.Config
 
 var app = builder.Build();
 
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/history"))
+    {
+        var address = context.Connection.RemoteIpAddress;
+        if (address is null ||
+            (!System.Net.IPAddress.IsLoopback(address) && !address.Equals(System.Net.IPAddress.IPv6Loopback)))
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
+    }
+    await next();
+});
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Error", createScopeForErrors: true);

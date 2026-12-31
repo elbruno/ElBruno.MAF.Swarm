@@ -70,7 +70,11 @@ public sealed record SwarmRecordedEvent(
     bool? ToolSucceeded,
     string? Output,
     string? Error,
-    SwarmRunStatus? Status);
+    SwarmRunStatus? Status,
+    string? TaskContent = null,
+    string? TaskCreator = null,
+    string? TaskOwner = null,
+    SwarmTaskState? TaskState = null);
 
 public sealed record SwarmRecordingMetrics(
     long? InputTokenCount,

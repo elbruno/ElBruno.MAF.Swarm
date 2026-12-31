@@ -157,7 +157,13 @@ public sealed class SwarmRecordingSession
                 executionEvent.ToolSucceeded,
                 _options.Mode == SwarmRecordingMode.IncludeContent ? executionEvent.Output : null,
                 null,
-                executionEvent.Status));
+                executionEvent.Status,
+                executionEvent.Task is { } eventRecordedTask && _options.Mode == SwarmRecordingMode.IncludeContent
+                    ? eventRecordedTask.Content
+                    : null,
+                executionEvent.Task?.Creator,
+                executionEvent.Task?.Owner,
+                executionEvent.Task?.State));
         }
     }
 

@@ -909,6 +909,7 @@ html[data-sd-theme="dark"] .sd-studio { color-scheme: dark; }
     background: var(--sd-backdrop);
     animation: sd-fade 0.2s ease-out;
 }
+.sd-dialog:not([open]) { display: none; }
 .sd-dialog {
     width: min(920px, 100%);
     max-height: min(86vh, 900px);

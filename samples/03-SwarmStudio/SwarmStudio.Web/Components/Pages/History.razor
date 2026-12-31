@@ -85,7 +85,7 @@
                     <h2>Tasks</h2>
                     @foreach (var task in _loaded.Tasks)
                     {
-                        <article><strong>@task.Content</strong><span>@task.Owner ?? "Unassigned"</span><small>@task.State</small></article>
+                        <article><strong>@task.Content</strong><span>@(task.Owner ?? "Unassigned")</span><small>Created by @(task.Creator ?? "Unknown") | @task.State</small></article>
                     }
                 </section>
                 @if (!string.IsNullOrWhiteSpace(_loaded.FinalOutput))
@@ -199,8 +199,8 @@
     }
 
     private void OpenPlayground() => Navigation.NavigateTo("/");
-    private void OpenHistory(Guid id) => Navigation.NavigateTo($"/history/{id:N}");
-    private void BackToHistory() => Navigation.NavigateTo("/history");
+    private void OpenHistory(Guid id) => Navigation.NavigateTo($"/history/{id:N}", forceLoad: true);
+    private void BackToHistory() => Navigation.NavigateTo("/history", forceLoad: true);
     private void SelectHistoricalAgent(string? agent) => _selectedAgent = agent;
     private void SelectHistoricalMessage(Guid id) => _selectedMessage = id;
 

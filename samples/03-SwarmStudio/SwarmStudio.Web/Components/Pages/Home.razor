@@ -42,6 +42,6 @@
         return Task.CompletedTask;
     }
 
-    private void OpenHistory() => Navigation.NavigateTo("/history");
-    private void OpenHistory(Guid id) => Navigation.NavigateTo($"/history/{id:N}");
+    private void OpenHistory() => Navigation.NavigateTo("/history", forceLoad: true);
+    private void OpenHistory(Guid id) => Navigation.NavigateTo($"/history/{id:N}", forceLoad: true);
 }

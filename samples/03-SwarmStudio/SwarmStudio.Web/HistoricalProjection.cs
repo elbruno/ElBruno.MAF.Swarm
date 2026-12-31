@@ -44,9 +44,15 @@ public static class HistoricalProjection
                         metric.OutputTokenCount,
                         metric.TotalTokenCount,
                         TimeSpan.Zero,
-                        false)
+                        metric.InputTokenCount is null &&
+                        metric.OutputTokenCount is null &&
+                        metric.TotalTokenCount is null &&
+                        metric.CachedInputTokenCount is null)
                     {
-                        CachedInputTokens = metric.CachedInputTokenCount
+                        CachedInputTokens = metric.CachedInputTokenCount,
+                        CallsKnown = metric.ModelCalls.HasValue,
+                        ModelTimeKnown = false,
+                        CachedInputIncomplete = metric.InputTokenCount is not null && metric.CachedInputTokenCount is null
                     }
                 };
             }
@@ -138,6 +144,24 @@ public static class HistoricalProjection
             Activity = activity,
             ToolInvocations = recording.Summary.ToolCallCount,
             ModelCalls = recording.Summary.ModelCallCount ?? 0,
+            HistoricalModelCalls = recording.Summary.ModelCallCount,
+            HistoricalModelMetrics = new SwarmModelMetrics(
+                recording.Summary.ModelCallCount ?? 0,
+                recording.Metrics.InputTokenCount,
+                recording.Metrics.OutputTokenCount,
+                recording.Metrics.TotalTokenCount,
+                TimeSpan.Zero,
+                recording.Metrics.UsageUnknown ||
+                    recording.Metrics.InputTokenCount is null ||
+                    recording.Metrics.OutputTokenCount is null ||
+                    recording.Metrics.TotalTokenCount is null)
+            {
+                CachedInputTokens = recording.Metrics.CachedInputTokenCount,
+                CallsKnown = recording.Summary.ModelCallCount.HasValue,
+                ModelTimeKnown = false,
+                CachedInputIncomplete = recording.Metrics.InputTokenCount is not null &&
+                    recording.Metrics.CachedInputTokenCount is null
+            },
             SubmittedObjective = recording.Mode == SwarmRecordingMode.IncludeContent
                 ? recording.Objective
                 : null

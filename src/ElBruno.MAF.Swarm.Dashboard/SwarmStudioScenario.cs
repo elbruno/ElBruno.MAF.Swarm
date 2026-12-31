@@ -70,6 +70,12 @@ public sealed record SwarmSetupStep(string Text, string? Command = null);
 public sealed record SwarmModelMetrics(int Calls, long? InputTokens, long? OutputTokens, long? TotalTokens,
     TimeSpan ModelTime, bool UsageIncomplete, string? LastError = null)
 {
+    /// <summary>False when a historical recording did not report model-call count.</summary>
+    public bool CallsKnown { get; init; } = true;
+
+    /// <summary>False when model duration was not reported by the recording.</summary>
+    public bool ModelTimeKnown { get; init; } = true;
+
     /// <summary>Provider-reported input tokens read from a prompt cache. They are part of <see cref="InputTokens"/>; null when never reported.</summary>
     public long? CachedInputTokens { get; init; }
 

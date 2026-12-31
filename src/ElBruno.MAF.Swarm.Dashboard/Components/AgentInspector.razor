@@ -65,8 +65,8 @@
                     {
                         <dt>Run provider</dt><dd>@provider.Name @provider.Model</dd>
                     }
-                    <dt>Model calls</dt><dd>@(model?.Calls.ToString() ?? "N/A")</dd>
-                    <dt title="Cumulative call time can overlap across agents">Model time</dt><dd>@(model is null ? "N/A" : DashboardText.Seconds(model.ModelTime))</dd>
+                    <dt>Model calls</dt><dd>@(model is null ? "N/A" : model.CallsKnown ? model.Calls.ToString() : "N/A")</dd>
+                    <dt title="Cumulative call time can overlap across agents">Model time</dt><dd>@(model is null || !model.ModelTimeKnown ? "N/A" : DashboardText.Seconds(model.ModelTime))</dd>
                 }
             </dl>
             @if (State.Provider is not null || agent.ModelMetrics is not null)

@@ -43,6 +43,8 @@ public sealed record SwarmDashboardState
     public int ToolInvocations { get; init; }
     public int FailedToolInvocations { get; init; }
     public int ModelCalls { get; init; }
+    public int? HistoricalModelCalls { get; init; }
+    public SwarmModelMetrics? HistoricalModelMetrics { get; init; }
     public string? SubmittedObjective { get; init; }
     /// <summary>The provider shown when the run started, if the host supplied one.</summary>
     public SwarmProviderInfo? Provider { get; init; }
@@ -59,6 +61,8 @@ public sealed record SwarmDashboardState
             Sum(metrics.Select(item => item.TotalTokens)), TimeSpan.Zero, metrics.Any(item => item.UsageIncomplete))
         {
             CachedInputTokens = cached,
+            CallsKnown = metrics.Length > 0 && metrics.All(item => item.CallsKnown),
+            ModelTimeKnown = metrics.Length > 0 && metrics.All(item => item.ModelTimeKnown),
             // Agents that reported input but no cached count make the aggregate cached value partial.
             CachedInputIncomplete = cached is not null && metrics.Any(item =>
                 item.CachedInputIncomplete || item is { InputTokens: not null, CachedInputTokens: null })

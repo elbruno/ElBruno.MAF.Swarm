@@ -14,9 +14,17 @@
             @foreach (var task in State.Tasks)
             {
                 var owner = task.Owner is null ? null : State.FindAgent(task.Owner);
+                var creator = State.FindAgent(task.Creator)?.Profile.DisplayName
+                    ?? (string.IsNullOrWhiteSpace(task.Creator) ||
+                        string.Equals(task.Creator, "unknown", StringComparison.OrdinalIgnoreCase)
+                            ? "Unknown"
+                            : task.Creator);
                 <li @key="task.Id" class="sd-task sd-task--@task.State.ToString().ToLowerInvariant()">
                     <span class="sd-task__check">@if (task.State == SwarmTaskState.Completed) { <Icon Name="check" /> }</span>
-                    <span class="sd-task__content" title="@task.Content">@task.Content</span>
+                    <span class="sd-task__details">
+                        <span class="sd-task__content" title="@task.Content">@task.Content</span>
+                        <span class="sd-task__creator">Created by @creator</span>
+                    </span>
                     <span class="sd-task__owner">
                         @if (owner is not null)
                         {

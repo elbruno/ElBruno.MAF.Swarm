@@ -49,6 +49,7 @@
         var selected = string.Equals(node.Agent.Name, SelectedAgent, StringComparison.OrdinalIgnoreCase);
         <g @key="node.Agent.Name" class="sd-node sd-node--@DashboardText.Css(node.Agent.State) @(selected ? "sd-node--selected" : "")"
            transform="translate(@node.X @node.Y)" @onclick="() => OnSelectAgent.InvokeAsync(node.Agent.Name)"
+           @onkeydown="args => SelectAgentFromKeyboard(args, node.Agent.Name)"
            role="button" tabindex="0" aria-pressed="@(selected ? "true" : "false")"
            aria-label="@($"{node.Agent.Profile.DisplayName}, {node.Agent.State}, turn {node.Agent.Turns}")">
             <title>@node.Agent.Profile.DisplayName</title>
@@ -103,6 +104,16 @@
     [Parameter] public EventCallback<string> OnSelectAgent { get; set; }
 
     private SwarmMessage? latest => DashboardText.LatestRoute(State);
+
+    private Task SelectAgentFromKeyboard(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs args, string name)
+    {
+        if (args.Key != "Enter" && args.Key != " ")
+        {
+            return Task.CompletedTask;
+        }
+
+        return OnSelectAgent.InvokeAsync(name);
+    }
 
     private IEnumerable<Node> Nodes
     {

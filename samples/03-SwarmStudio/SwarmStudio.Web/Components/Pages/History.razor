@@ -49,6 +49,29 @@
                 <div><dt>Turns</dt><dd>@_loaded.Summary.TurnCount</dd></div>
             </dl>
 
+            @if (_loaded.Mode == ElBruno.MAF.Swarm.Recording.SwarmRecordingMode.IncludeContent)
+            {
+                <section class="sd-history__section">
+                    <h2>Participating agents</h2>
+                    <div class="sd-history__agents">
+                        @foreach (var agent in _loaded.Agents)
+                        {
+                            var projectedAgent = _historicalState?.Agents.FirstOrDefault(projected =>
+                                string.Equals(projected.Name, agent.Name, StringComparison.OrdinalIgnoreCase));
+                            <article>
+                                <strong>@agent.Name</strong>
+                                <span>@(projectedAgent?.Profile.Role ?? agent.Role ?? "Agent")</span>
+                                <small>@agent.FinalState · @agent.Turns turns</small>
+                            </article>
+                        }
+                    </div>
+                </section>
+            }
+            else
+            {
+                <section class="sd-history__notice" role="note">Message content and generated responses were not recorded.</section>
+            }
+
             @if (_historicalState is not null)
             {
                 <section class="sd-history__developer" aria-label="Historical Developer Dashboard">
@@ -61,44 +84,13 @@
 
             @if (_loaded.Mode == ElBruno.MAF.Swarm.Recording.SwarmRecordingMode.IncludeContent)
             {
-                <section class="sd-history__section">
-                    <h2>Agents</h2>
-                    <div class="sd-history__agents">
-                        @foreach (var agent in _loaded.Agents)
-                        {
-                            <article><strong>@agent.Name</strong><span>@agent.FinalState</span><small>@agent.Turns turns</small></article>
-                        }
-                    </div>
-                </section>
-                <section class="sd-history__section">
-                    <h2>Blackboard</h2>
-                    @foreach (var message in _loaded.Messages)
-                    {
-                        <article class="sd-history__message">
-                            <strong>@message.Sender</strong>
-                            <span>@message.Type</span>
-                            <div style="white-space:pre-wrap;overflow-wrap:anywhere">@message.Content</div>
-                        </article>
-                    }
-                </section>
-                <section class="sd-history__section">
-                    <h2>Tasks</h2>
-                    @foreach (var task in _loaded.Tasks)
-                    {
-                        <article><strong>@task.Content</strong><span>@(task.Owner ?? "Unassigned")</span><small>Created by @(task.Creator ?? "Unknown") | @task.State</small></article>
-                    }
-                </section>
-                @if (!string.IsNullOrWhiteSpace(_loaded.FinalOutput))
+                @if (_historicalState is not null && _loaded.FinalOutput is not null)
                 {
-                    <section class="sd-history__section">
+                    <section class="sd-history__section sd-history__final-result" aria-label="Historical final output">
                         <h2>Final output</h2>
-                        <div class="sd-markdown" style="white-space:pre-wrap">@_loaded.FinalOutput</div>
+                        <FinalResult State="_historicalState" />
                     </section>
                 }
-            }
-            else
-            {
-                <section class="sd-history__notice">Message content and generated responses were not recorded.</section>
             }
         </main>
 
@@ -140,10 +132,10 @@
                     {
                         <button type="button" class="sd-history__row" @onclick="() => OpenHistory(item.RecordingId)">
                             <span><strong>@FormatDate(item.StartedAt)</strong><small>@item.Status</small></span>
-                            <span>@(item.Mode == ElBruno.MAF.Swarm.Recording.SwarmRecordingMode.IncludeContent ? item.ObjectivePreview ?? "Recorded objective" : "Metadata-only execution")</span>
-                            <span>@item.AgentCount agents · @item.CompletedTaskCount / @item.TaskCount tasks</span>
-                            <span>@FormatDuration(item.Duration)</span>
-                            <span>@(item.TotalTokenCount?.ToString("N0") ?? "N/A") tokens</span>
+                            <span class="sd-history__row-objective">@(item.Mode == ElBruno.MAF.Swarm.Recording.SwarmRecordingMode.IncludeContent ? item.ObjectivePreview ?? "Recorded objective" : "Metadata-only execution")</span>
+                            <span><strong>@item.AgentCount agents</strong><small>@item.CompletedTaskCount / @item.TaskCount tasks</small></span>
+                            <span><small>Duration</small><strong>@FormatDuration(item.Duration)</strong></span>
+                            <span><small>Token use</small><strong>@(item.TotalTokenCount?.ToString("N0") ?? "N/A") tokens</strong></span>
                         </button>
                     }
                 </div>

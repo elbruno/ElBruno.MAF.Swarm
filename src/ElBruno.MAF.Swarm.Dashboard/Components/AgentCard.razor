@@ -4,7 +4,7 @@
     var description = origin is null ? Agent.Profile.Role : $"{origin} · {Agent.Profile.Role}";
 }
 <div class="sd-agent sd-agent--@DashboardText.Css(Agent.State) sd-agent--@Side @(Selected ? "sd-agent--selected" : "")"
-     @onclick="() => OnSelect.InvokeAsync(Agent.Name)" role="button" tabindex="0" aria-pressed="@(Selected ? "true" : "false")"
+     @onclick="() => OnSelect.InvokeAsync(Agent.Name)" @onkeydown="HandleKeyDown" role="button" tabindex="0" aria-pressed="@(Selected ? "true" : "false")"
      aria-label="@($"{Agent.Profile.DisplayName}, {Agent.State}, {description}")">
     <div class="sd-agent__figure">
         <div class="sd-agent__glow"></div>
@@ -54,6 +54,9 @@
     [Parameter] public bool Selected { get; set; }
     [Parameter] public AgentRoute? Route { get; set; }
     [Parameter] public EventCallback<string> OnSelect { get; set; }
+
+    private Task HandleKeyDown(Microsoft.AspNetCore.Components.Web.KeyboardEventArgs args) =>
+        args.Key is "Enter" or " " ? OnSelect.InvokeAsync(Agent.Name) : Task.CompletedTask;
 
     // Route coordinates in a 0-100 box between the avatar and the Blackboard edge; outgoing routes start at the agent.
     private (int X0, int Y0, int X1, int Y1) Points(string direction)

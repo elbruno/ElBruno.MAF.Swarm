@@ -54,12 +54,30 @@ public static class HistoricalProjection
         }).ToImmutableArray();
 
         ImmutableList<SwarmActivitySpan> activity = [];
-        foreach (var evt in recording.Events.Where(evt => evt.AgentName is not null))
+        foreach (var evt in recording.Events
+                     .Where(evt => evt.AgentName is not null)
+                     .OrderBy(evt => evt.SequenceNumber)
+                     .ThenBy(evt => evt.Timestamp))
         {
+            var at = recording.Metadata.StartedAt + evt.RelativeElapsed;
             if (evt.AgentState == SwarmAgentState.Running)
             {
-                var start = recording.Metadata.StartedAt + evt.RelativeElapsed;
-                activity = activity.Add(new SwarmActivitySpan(evt.AgentName!, evt.Turn ?? 0, start, null));
+                var open = activity.FindLastIndex(span =>
+                    span.End is null &&
+                    string.Equals(span.Agent, evt.AgentName, StringComparison.OrdinalIgnoreCase));
+                var turn = evt.Turn ?? 0;
+                if (open >= 0)
+                {
+                    if (activity[open].Turn == turn)
+                    {
+                        continue;
+                    }
+
+                    var previousEnd = at >= activity[open].Start ? at : activity[open].Start;
+                    activity = activity.SetItem(open, activity[open] with { End = previousEnd });
+                }
+
+                activity = activity.Add(new SwarmActivitySpan(evt.AgentName!, turn, at, null));
             }
             else if (evt.AgentState is SwarmAgentState.Waiting or SwarmAgentState.Completed or SwarmAgentState.Failed)
             {
@@ -68,12 +86,32 @@ public static class HistoricalProjection
                     string.Equals(span.Agent, evt.AgentName, StringComparison.OrdinalIgnoreCase));
                 if (index >= 0)
                 {
+                    var end = at >= activity[index].Start ? at : activity[index].Start;
                     activity = activity.SetItem(index, activity[index] with
                     {
-                        End = recording.Metadata.StartedAt + evt.RelativeElapsed
+                        End = end
                     });
                 }
             }
+        }
+
+        if (recording.Metadata.Status is SwarmRunStatus.Completed or
+            SwarmRunStatus.Cancelled or
+            SwarmRunStatus.Failed or
+            SwarmRunStatus.TimedOut)
+        {
+            var terminal = recording.Metadata.CompletedAt
+                ?? recording.Metadata.StartedAt + recording.Metadata.TimelineDuration;
+            activity = activity.Select(span =>
+            {
+                if (span.End is not null)
+                {
+                    return span;
+                }
+
+                var end = terminal >= span.Start ? terminal : span.Start;
+                return span with { End = end };
+            }).ToImmutableList();
         }
 
         return new SwarmDashboardState

@@ -11,16 +11,36 @@ public sealed class StudioRecordingLifecycle
     private SwarmStudioRecordingMode _mode = SwarmStudioRecordingMode.Disabled;
     private SwarmRecordingSession? _active;
     private readonly Stopwatch _executionClock = new();
+    private readonly StudioHistoryAccess _historyAccess;
 
-    public StudioRecordingLifecycle(JsonSwarmRecordingStore? store = null)
+    public StudioRecordingLifecycle(JsonSwarmRecordingStore? store = null, StudioHistoryAccess? historyAccess = null)
     {
         Store = store ?? new();
+        _historyAccess = historyAccess ?? new StudioHistoryAccess();
     }
 
     public JsonSwarmRecordingStore Store { get; }
 
     public string? StatusMessage { get; private set; }
     public Guid? SavedRecordingId { get; private set; }
+    public Task<IReadOnlyList<SwarmRecordingInfo>> ListRecordingsAsync(
+        CancellationToken cancellationToken = default)
+    {
+        _historyAccess.EnsureAuthorized();
+        return Store.ListAsync(cancellationToken);
+    }
+    public Task<SwarmRecording> LoadRecordingAsync(Guid recordingId,
+        CancellationToken cancellationToken = default)
+    {
+        _historyAccess.EnsureAuthorized();
+        return Store.LoadAsync(recordingId, cancellationToken);
+    }
+    public Task DeleteRecordingAsync(Guid recordingId,
+        CancellationToken cancellationToken = default)
+    {
+        _historyAccess.EnsureAuthorized();
+        return Store.DeleteAsync(recordingId, cancellationToken);
+    }
     public SwarmStudioRecordingMode SelectedMode
     {
         get { lock (_gate) { return _mode; } }

@@ -7,12 +7,15 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddStudioObservability();
 builder.AddServiceDefaults();
+builder.Services.AddHttpContextAccessor();
 TurnBridge.AddBlackboard(builder.Services);
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 // One SwarmStudioSession per Blazor circuit, so each browser session has its own run.
 builder.Services.AddSwarmDashboard();
-builder.Services.AddScoped<StudioRecordingLifecycle>();
+builder.Services.AddScoped<StudioHistoryAccess>();
+builder.Services.AddScoped<StudioRecordingLifecycle>(services =>
+    new StudioRecordingLifecycle(historyAccess: services.GetRequiredService<StudioHistoryAccess>()));
 // Read once: instrumentation and the Studio indicator must agree until the app restarts.
 var telemetry = new StudioTelemetry(StudioObservability.EnableSensitiveData(builder.Environment, builder.Configuration));
 builder.Services.AddSingleton(telemetry);

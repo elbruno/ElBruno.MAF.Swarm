@@ -4,6 +4,7 @@
 @using ElBruno.MAF.Swarm.Dashboard
 @using ElBruno.MAF.Swarm.Dashboard.Components
 @inject StudioRecordingLifecycle Recording
+@inject StudioHistoryAccess HistoryAccess
 @inject NavigationManager Navigation
 @inject IJSRuntime JS
 
@@ -172,7 +173,8 @@
     private async Task RefreshAsync()
     {
         _loading = true;
-        var items = await Recording.Store.ListAsync();
+        HistoryAccess.EnsureAuthorized();
+        var items = await Recording.ListRecordingsAsync();
         _invalidCount = Recording.Store.InvalidRecordingCount;
         _items.Clear();
         _items.AddRange(items);
@@ -182,7 +184,7 @@
         {
             try
             {
-                _loaded = await Recording.Store.LoadAsync(id);
+                _loaded = await Recording.LoadRecordingAsync(id);
                 _historicalState = HistoricalProjection.Create(_loaded);
                 _selectedAgent = null;
                 _selectedMessage = null;
@@ -221,7 +223,7 @@
         {
             try
             {
-                await Recording.Store.DeleteAsync(id);
+                await Recording.DeleteRecordingAsync(id);
                 _deleteError = null;
             }
             catch
